@@ -249,6 +249,8 @@ data class RouteMemoryProfile(
     val limiterCeilingDb: Float = route.defaultLimiterCeilingDb,
     val subBassHighPassHz: Float = 0f,
     val iso226ContourEnabled: Boolean = false,
+    val levelerEnabled: Boolean = false,
+    val levelerStrength: Int = 2,
     val midSideWidth: Float = 1.0f,
     val vocalPresenceBoost: Float = 0.0f,
     val headphoneProfileId: String = "none",

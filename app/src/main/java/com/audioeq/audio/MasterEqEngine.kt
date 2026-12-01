@@ -50,6 +50,8 @@ data class EngineRenderParams(
     val limiterCeilingDb: Double = -0.3,
     val highPassHz: Double = 0.0,
     val iso226Enabled: Boolean = false,
+    val levelerEnabled: Boolean = false,
+    val levelerStrength: Int = LoudnessLeveler.DEFAULT_STRENGTH,
     val headphoneProfile: HeadphoneProfile? = null,
     val headphoneStrength: Double = 0.8,
     val headphoneFullRange: Boolean = false,
@@ -1891,13 +1893,23 @@ class MasterEqEngine(
                 }
 
                 val isLegacyMode = currentMode == EngineMode.LEGACY
-                val limActive = sessionEnabled && (params.limiterEnabled || intentionalBassLiftActive || isLegacyMode)
-                val limAttackMs = 1.0f
-                val limReleaseMs = if (isLegacyMode) 65.0f else 25.0f
-                val limRatio = 4.0f
-                val limCeilingDb = effectiveLimiterCeilingDb
+                // Loudness leveler re-tunes the final limiter stage into a slow linked compressor
+                // with make-up gain (see LoudnessLeveler). Off = limiter exactly as before.
+                val levelerActive = sessionEnabled && params.levelerEnabled && !params.abxBypassCurve
+                val leveler = LoudnessLeveler.settingsFor(params.levelerStrength)
+                val limActive = sessionEnabled && (levelerActive || params.limiterEnabled || intentionalBassLiftActive || isLegacyMode)
+                val limAttackMs = if (levelerActive) leveler.attackMs else 1.0f
+                val limReleaseMs = when {
+                    levelerActive -> leveler.releaseMs
+                    isLegacyMode -> 65.0f
+                    else -> 25.0f
+                }
+                val limRatio = if (levelerActive) leveler.ratio else 4.0f
+                val limCeilingDb = if (levelerActive) leveler.thresholdDb else effectiveLimiterCeilingDb
+                val limPostGainDb = if (levelerActive) leveler.postGainDb else 0.0f
                 val limKey = (if (limActive) 1 else 0) * 10000 +
                     (if (isLegacyMode) 100000 else 0) +
+                    (if (levelerActive) 1_000_000 * params.levelerStrength.coerceIn(1, 3) else 0) +
                     (limCeilingDb * 100f).roundToInt()
                 if (lastAppliedLimiterKey[sid] != limKey) {
                     val lim = DynamicsProcessing.Limiter(
@@ -1908,7 +1920,7 @@ class MasterEqEngine(
                         limReleaseMs,
                         limRatio,
                         limCeilingDb,
-                        0.0f
+                        limPostGainDb
                     )
                     dp.setLimiterAllChannelsTo(lim)
                     lastAppliedLimiterKey[sid] = limKey

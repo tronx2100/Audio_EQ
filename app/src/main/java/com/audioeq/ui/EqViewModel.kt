@@ -73,6 +73,8 @@ data class EqUiState(
     val limiterCeilingDb: Float = -0.3f,
     val highPassHz: Float = 0f,
     val iso226Enabled: Boolean = false,
+    val levelerEnabled: Boolean = false,
+    val levelerStrength: Int = 2,
     val midSideWidth: Float = 1.0f,
     val vocalPresenceBoost: Float = 0.0f,
     val headphoneProfileId: String = "none",
@@ -484,6 +486,8 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
             limiterCeilingDb = p1.profile.limiterCeilingDb,
             highPassHz = p1.profile.subBassHighPassHz,
             iso226Enabled = p1.profile.iso226ContourEnabled,
+            levelerEnabled = p1.profile.levelerEnabled,
+            levelerStrength = p1.profile.levelerStrength,
             midSideWidth = p1.profile.midSideWidth,
             vocalPresenceBoost = p1.profile.vocalPresenceBoost,
             headphoneProfileId = p1.profile.headphoneProfileId,
@@ -609,6 +613,8 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
                     limiterCeilingDb = state.limiterCeilingDb,
                     subBassHighPassHz = state.highPassHz,
                     iso226ContourEnabled = state.iso226Enabled,
+                    levelerEnabled = state.levelerEnabled,
+                    levelerStrength = state.levelerStrength,
                     midSideWidth = state.midSideWidth,
                     vocalPresenceBoost = state.vocalPresenceBoost,
                     headphoneProfile = selHp,
@@ -1736,6 +1742,14 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setIso226Enabled(enabled: Boolean) {
         toggleIso226(enabled)
+    }
+
+    fun setLevelerEnabled(enabled: Boolean) {
+        repository.updateCurrentRouteProfile { it.copy(levelerEnabled = enabled) }
+    }
+
+    fun setLevelerStrength(strength: Int) {
+        repository.updateCurrentRouteProfile { it.copy(levelerStrength = strength.coerceIn(1, 3)) }
     }
 
     fun setAbCompare(enabled: Boolean) {

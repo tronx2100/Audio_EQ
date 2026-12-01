@@ -182,6 +182,9 @@ fun AudioEqScreen(
                         tiltTrebleDb = uiState.tiltTrebleDb,
                         intensity = uiState.intensity,
                         volumeContourEnabled = uiState.iso226Enabled,
+                        levelerEnabled = uiState.levelerEnabled,
+                        levelerStrength = uiState.levelerStrength,
+                        levelerAvailable = uiState.diagnostics.dynamicsProcessingSupported,
                         isAbCompare = uiState.isAbCompare,
                         useKnobs = uiState.useKnobs,
                         deepBassEnabled = uiState.enhancerConfig.deepBassEnabled,
@@ -189,6 +192,8 @@ fun AudioEqScreen(
                         onTiltTrebleChange = viewModel::setTiltTrebleDb,
                         onIntensityChange = viewModel::setIntensity,
                         onToggleVolumeContour = viewModel::setIso226Enabled,
+                        onToggleLeveler = viewModel::setLevelerEnabled,
+                        onSelectLevelerStrength = viewModel::setLevelerStrength,
                         onToggleAbCompare = viewModel::setAbCompare,
                         onToggleDeepBass = viewModel::setDeepBassEnabled
                     )

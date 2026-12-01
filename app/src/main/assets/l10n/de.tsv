@@ -542,3 +542,11 @@ Open Release	Release öffnen
 ~No GitHub releases published yet for {}.	Für {1} wurden noch keine GitHub-Releases veröffentlicht.
 GitHub API rate limit reached. Please try again later.	GitHub-API-Limit erreicht. Bitte später erneut versuchen.
 Received invalid release metadata from GitHub.	Ungültige Release-Daten von GitHub erhalten.
+
+# ---------- Loudness leveler ----------
+Loudness leveler	Lautstärke-Ausgleich
+Evens out quiet and loud stations and apps	Gleicht leise und laute Sender und Apps an
+Requires 31-band DynamicsProcessing	Benötigt 31-Band-DynamicsProcessing
+Gentle	Sanft
+Normal	Normal
+Strong	Kräftig

@@ -19,7 +19,7 @@ class EqualizerDatabaseHelper(context: Context) :
 
     companion object {
         const val DATABASE_NAME = "audio_eq_studio.db"
-        const val DATABASE_VERSION = 11
+        const val DATABASE_VERSION = 12
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -53,6 +53,8 @@ class EqualizerDatabaseHelper(context: Context) :
                 limiter_ceiling_db REAL NOT NULL DEFAULT -0.3,
                 sub_bass_hp_hz REAL NOT NULL DEFAULT 0.0,
                 iso226_enabled INTEGER NOT NULL DEFAULT 0,
+                leveler_enabled INTEGER NOT NULL DEFAULT 0,
+                leveler_strength INTEGER NOT NULL DEFAULT 2,
                 mid_side_width REAL NOT NULL DEFAULT 1.0,
                 vocal_presence_boost REAL NOT NULL DEFAULT 0.0,
                 headphone_profile_id TEXT NOT NULL DEFAULT 'none',
@@ -200,6 +202,20 @@ class EqualizerDatabaseHelper(context: Context) :
         if (oldVersion < 11) {
             createDeviceEnhancerTable(db)
         }
+        if (oldVersion < 12) {
+            addColumnIfMissing(db, "route_profiles", "leveler_enabled", "INTEGER NOT NULL DEFAULT 0")
+            addColumnIfMissing(db, "route_profiles", "leveler_strength", "INTEGER NOT NULL DEFAULT 2")
+        }
+    }
+
+    private fun addColumnIfMissing(db: SQLiteDatabase, table: String, column: String, definition: String) {
+        val exists = db.rawQuery("PRAGMA table_info($table)", null).use { c ->
+            val nameIdx = c.getColumnIndexOrThrow("name")
+            var found = false
+            while (c.moveToNext()) if (c.getString(nameIdx) == column) found = true
+            found
+        }
+        if (!exists) db.execSQL("ALTER TABLE $table ADD COLUMN $column $definition")
     }
 
     private fun createAndSeedSpecificationTables(db: SQLiteDatabase) {
@@ -511,7 +527,8 @@ class EqualizerDatabaseHelper(context: Context) :
                    preamp_db, auto_gain_enabled, limiter_enabled, limiter_ceiling_db,
                    sub_bass_hp_hz, iso226_enabled, mid_side_width, vocal_presence_boost,
                    headphone_profile_id, headphone_strength, headphone_full_range,
-                   tilt_bass_db, tilt_treble_db, speaker_cal_enabled, speaker_cal_strength
+                   tilt_bass_db, tilt_treble_db, speaker_cal_enabled, speaker_cal_strength,
+                   leveler_enabled, leveler_strength
             FROM route_profiles WHERE device_key = ?
         """.trimIndent()
 
@@ -561,7 +578,9 @@ class EqualizerDatabaseHelper(context: Context) :
             tiltBassDb = cursor.getFloat(16),
             tiltTrebleDb = cursor.getFloat(17),
             speakerCalibrationEnabled = cursor.getInt(18) == 1,
-            speakerCalStrength = cursor.getFloat(19)
+            speakerCalStrength = cursor.getFloat(19),
+            levelerEnabled = cursor.getInt(20) == 1,
+            levelerStrength = cursor.getInt(21)
         )
     }
 
@@ -590,6 +609,8 @@ class EqualizerDatabaseHelper(context: Context) :
             put("tilt_treble_db", profile.tiltTrebleDb)
             put("speaker_cal_enabled", if (profile.speakerCalibrationEnabled) 1 else 0)
             put("speaker_cal_strength", profile.speakerCalStrength)
+            put("leveler_enabled", if (profile.levelerEnabled) 1 else 0)
+            put("leveler_strength", profile.levelerStrength)
             put("updated_at", System.currentTimeMillis())
         }
         db.insertWithOnConflict("route_profiles", null, values, SQLiteDatabase.CONFLICT_REPLACE)

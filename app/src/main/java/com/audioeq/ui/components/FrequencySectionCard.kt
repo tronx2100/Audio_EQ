@@ -507,6 +507,9 @@ fun ToneCard(
     intensity: Float,
     volumeContourEnabled: Boolean,
     isAbCompare: Boolean,
+    levelerEnabled: Boolean = false,
+    levelerStrength: Int = 2,
+    levelerAvailable: Boolean = true,
     useKnobs: Boolean = false,
     deepBassEnabled: Boolean = false,
     onTiltBassChange: (Float) -> Unit,
@@ -514,6 +517,8 @@ fun ToneCard(
     onIntensityChange: (Float) -> Unit,
     onToggleVolumeContour: (Boolean) -> Unit,
     onToggleAbCompare: (Boolean) -> Unit,
+    onToggleLeveler: (Boolean) -> Unit = {},
+    onSelectLevelerStrength: (Int) -> Unit = {},
     onToggleDeepBass: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -687,6 +692,34 @@ fun ToneCard(
                 onCheckedChange = onToggleVolumeContour,
                 testTag = "volume_contour_switch"
             )
+
+            HorizontalDivider(color = palette.outlineV)
+
+            V7SwitchRow(
+                title = "Loudness leveler",
+                subtitle = if (levelerAvailable) {
+                    "Evens out quiet and loud stations and apps"
+                } else {
+                    "Requires 31-band DynamicsProcessing"
+                },
+                checked = levelerEnabled && levelerAvailable,
+                enabled = masterEnabled && levelerAvailable,
+                onCheckedChange = onToggleLeveler,
+                testTag = "loudness_leveler_switch"
+            )
+            AnimatedVisibility(visible = levelerEnabled && levelerAvailable) {
+                V7SegmentedRow(
+                    options = listOf(
+                        1 to "Gentle",
+                        2 to "Normal",
+                        3 to "Strong"
+                    ),
+                    selectedValue = levelerStrength.coerceIn(1, 3),
+                    enabled = masterEnabled,
+                    onSelect = onSelectLevelerStrength,
+                    modifier = Modifier.testTag("loudness_leveler_strength_row")
+                )
+            }
 
             HorizontalDivider(color = palette.outlineV)
 
