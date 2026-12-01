@@ -25,7 +25,7 @@ android {
       ?: "1.0.$resolvedVersionCode"
     val resolvedGithubRepo = ((project.findProperty("githubRepo") as String?)
       ?: System.getenv("GITHUB_REPOSITORY")
-      ?: "").trim().replace("\"", "")
+      ?: "tronx2100/Audio_EQ").trim().replace("\"", "")
 
     versionCode = resolvedVersionCode
     versionName = resolvedVersionName
