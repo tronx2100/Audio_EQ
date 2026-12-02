@@ -11,6 +11,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -392,24 +394,22 @@ private fun V7VerticalBandSlider(
                 .width(32.dp)
                 .height(172.dp)
                 .pointerInput(bandIndex) {
+                    // Scroll-safe: the band can only be grabbed at its knob (±24 dp); a swipe anywhere
+                    // else on the rail scrolls the page. Nothing changes on touch-down, the knob moves
+                    // relative to the drag once the vertical touch slop is crossed. A double tap on the
+                    // knob without movement resets to 0 dB.
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         if (!currentEnabled) return@awaitEachGesture
 
-                        val now = System.currentTimeMillis()
-                        if (now - lastTapTimeMs <= 280L) {
-                            lastTapTimeMs = 0L
-                            currentOnGainChange(0f)
-                            return@awaitEachGesture
-                        }
-                        lastTapTimeMs = now
-
                         val hPx = size.height.toFloat().coerceAtLeast(1f)
-                        val enhancerDelta = currentEffGain - (currentUserGain * currentIntensity)
+                        val startEff = currentEffGain.coerceIn(-12f, 12f)
+                        val knobY = hPx * (1f - (startEff + 12f) / 24f)
+                        if (abs(down.position.y - knobY) > 24.dp.toPx()) return@awaitEachGesture
 
+                        val enhancerDelta = currentEffGain - (currentUserGain * currentIntensity)
                         fun updateFromY(yPx: Float) {
-                            val p = (1f - (yPx / hPx).coerceIn(0f, 1f))
-                            val targetEffDb = (p * 24f) - 12f
+                            val targetEffDb = (startEff + (down.position.y - yPx) / hPx * 24f).coerceIn(-12f, 12f)
                             val rawUserDb = if (currentIntensity > 0.1f) {
                                 (targetEffDb - enhancerDelta) / currentIntensity
                             } else {
@@ -419,18 +419,27 @@ private fun V7VerticalBandSlider(
                             currentOnGainChange(rounded)
                         }
 
-                        isDragging = true
-                        updateFromY(down.position.y)
-
-                        try {
-                            do {
-                                val event = awaitPointerEvent()
-                                val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
-                                if (change != null && change.pressed) {
-                                    change.consume()
-                                    updateFromY(change.position.y)
+                        val first = awaitVerticalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
+                        if (first == null) {
+                            val tapped = currentEvent.changes.none { it.pressed || it.isConsumed }
+                            if (tapped) {
+                                val now = System.currentTimeMillis()
+                                if (now - lastTapTimeMs <= 280L) {
+                                    lastTapTimeMs = 0L
+                                    currentOnGainChange(0f)
+                                } else {
+                                    lastTapTimeMs = now
                                 }
-                            } while (event.changes.any { it.pressed })
+                            }
+                            return@awaitEachGesture
+                        }
+                        isDragging = true
+                        try {
+                            updateFromY(first.position.y)
+                            verticalDrag(first.id) { change ->
+                                change.consume()
+                                updateFromY(change.position.y)
+                            }
                         } finally {
                             isDragging = false
                         }

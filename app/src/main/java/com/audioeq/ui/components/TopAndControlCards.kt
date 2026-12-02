@@ -10,6 +10,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -117,6 +120,7 @@ fun AudioTrackSlider(
 
     val currentOnValueChange by rememberUpdatedState(onValueChange)
     val currentEnabled by rememberUpdatedState(enabled)
+    val currentValue by rememberUpdatedState(value)
 
     val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.0001f)
     val pct = ((value.coerceIn(valueRange.start, valueRange.endInclusive) - valueRange.start) / span)
@@ -163,45 +167,40 @@ fun AudioTrackSlider(
                 .height(40.dp)
                 .alpha(if (enabled) 1f else 0.45f)
                 .pointerInput(valueRange.start, valueRange.endInclusive, step, defaultValue) {
+                    // Scroll-safe: nothing changes on touch-down. Only a horizontal drag beyond the
+                    // touch slop moves the value (relative to where it was); a vertical movement is left
+                    // to the scrolling list. A double tap without movement resets.
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         if (!currentEnabled) return@awaitEachGesture
-
-                        val now = System.currentTimeMillis()
-                        if (now - lastTapTimeMs <= 280L) {
-                            lastTapTimeMs = 0L
-                            currentOnValueChange(defaultValue)
+                        val wPx = size.width.toFloat().coerceAtLeast(1f)
+                        fun snap(raw: Float): Float = if (step > 0f) {
+                            (kotlin.math.round(raw / step) * step).coerceIn(valueRange.start, valueRange.endInclusive)
+                        } else {
+                            raw.coerceIn(valueRange.start, valueRange.endInclusive)
+                        }
+                        val startValue = currentValue
+                        val first = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
+                        if (first == null) {
+                            val tapped = currentEvent.changes.none { it.pressed || it.isConsumed }
+                            if (tapped) {
+                                val now = System.currentTimeMillis()
+                                if (now - lastTapTimeMs <= 280L) {
+                                    lastTapTimeMs = 0L
+                                    currentOnValueChange(defaultValue)
+                                } else {
+                                    lastTapTimeMs = now
+                                }
+                            }
                             return@awaitEachGesture
                         }
-                        lastTapTimeMs = now
-
-                        val wPx = size.width.toFloat().coerceAtLeast(1f)
-
-                        fun updateFromX(xPx: Float) {
-                            val norm = (xPx / wPx).coerceIn(0f, 1f)
-                            val raw = valueRange.start + norm * span
-                            val snapped = if (step > 0f) {
-                                (kotlin.math.round(raw / step) * step)
-                                    .coerceIn(valueRange.start, valueRange.endInclusive)
-                            } else {
-                                raw.coerceIn(valueRange.start, valueRange.endInclusive)
-                            }
-                            currentOnValueChange(snapped)
-                        }
-
                         isDragging = true
-                        updateFromX(down.position.x)
-
                         try {
-                            do {
-                                val event = awaitPointerEvent()
-                                val change = event.changes.firstOrNull { it.id == down.id }
-                                    ?: event.changes.firstOrNull()
-                                if (change != null && change.pressed) {
-                                    change.consume()
-                                    updateFromX(change.position.x)
-                                }
-                            } while (event.changes.any { it.pressed })
+                            currentOnValueChange(snap(startValue + (first.position.x - down.position.x) / wPx * span))
+                            horizontalDrag(first.id) { change ->
+                                change.consume()
+                                currentOnValueChange(snap(startValue + (change.position.x - down.position.x) / wPx * span))
+                            }
                         } finally {
                             isDragging = false
                         }
@@ -310,24 +309,12 @@ fun AudioRotaryKnob(
                 .size(130.dp)
                 .scale(knobScale)
                 .pointerInput(valueRange.start, valueRange.endInclusive, step) {
+                    // Scroll-safe: nothing changes on touch-down; a horizontal drag beyond the touch slop
+                    // grabs the knob (then left/right and up/down turn it), a vertical swipe scrolls.
+                    // A double tap without movement resets to 0.
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         if (!currentEnabled) return@awaitEachGesture
-
-                        val now = System.currentTimeMillis()
-                        if (now - lastTapTimeMs <= 280L) {
-                            lastTapTimeMs = 0L
-                            currentOnValueChange(valueRange.start)
-                            return@awaitEachGesture
-                        }
-                        lastTapTimeMs = now
-
-                        val cx = size.width / 2f
-                        val cy = size.height / 2f
-                        var acc = currentValue
-                        var lastAng = (atan2(down.position.y - cy, down.position.x - cx) * (180.0 / PI)).toFloat()
-                        var lastY = down.position.y
-
                         fun snapValue(raw: Float): Float {
                             val clamped = raw.coerceIn(valueRange.start, valueRange.endInclusive)
                             return if (step > 0f) {
@@ -337,54 +324,31 @@ fun AudioRotaryKnob(
                                 clamped
                             }
                         }
-
-                        val downDx = down.position.x - cx
-                        val downDy = down.position.y - cy
-                        val downDist = hypot(downDx, downDy)
-                        if (downDist >= size.width * 0.28f) {
-                            val tapDeg = (atan2(downDx, -downDy) * (180.0 / PI)).toFloat()
-                            if (tapDeg >= -150f && tapDeg <= 150f) {
-                                val clampedDeg = tapDeg.coerceIn(-135f, 135f)
-                                val n = ((clampedDeg + 135f) / 270f).coerceIn(0f, 1f)
-                                acc = valueRange.start + n * span
-                                currentOnValueChange(snapValue(acc))
-                            }
-                        }
-
-                        isDragging = true
-
-                        try {
-                            do {
-                                val event = awaitPointerEvent()
-                                val change = event.changes.firstOrNull { it.id == down.id }
-                                    ?: event.changes.firstOrNull()
-                                if (change != null && change.pressed) {
-                                    change.consume()
-                                    val px = change.position.x
-                                    val py = change.position.y
-                                    val dx = px - cx
-                                    val dy = py - cy
-                                    val dist = hypot(dx, dy)
-                                    if (dist >= size.width * 0.14f) {
-                                        val a = (atan2(dy, dx) * (180.0 / PI)).toFloat()
-                                        var d = a - lastAng
-                                        if (d > 180f) d -= 360f
-                                        if (d < -180f) d += 360f
-                                        lastAng = a
-                                        lastY = py
-                                        acc = (acc + d * (span / 270f))
-                                            .coerceIn(valueRange.start, valueRange.endInclusive)
-                                        currentOnValueChange(snapValue(acc))
-                                    } else {
-                                        val dyStep = lastY - py
-                                        lastY = py
-                                        lastAng = (atan2(dy, dx) * (180.0 / PI)).toFloat()
-                                        acc = (acc + (dyStep / (size.height * 0.9f)) * span)
-                                            .coerceIn(valueRange.start, valueRange.endInclusive)
-                                        currentOnValueChange(snapValue(acc))
-                                    }
+                        val startValue = currentValue
+                        val first = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
+                        if (first == null) {
+                            val tapped = currentEvent.changes.none { it.pressed || it.isConsumed }
+                            if (tapped) {
+                                val now = System.currentTimeMillis()
+                                if (now - lastTapTimeMs <= 280L) {
+                                    lastTapTimeMs = 0L
+                                    currentOnValueChange(valueRange.start)
+                                } else {
+                                    lastTapTimeMs = now
                                 }
-                            } while (event.changes.any { it.pressed })
+                            }
+                            return@awaitEachGesture
+                        }
+                        val scalePx = size.width * 1.2f
+                        fun valueAt(x: Float, y: Float) =
+                            snapValue(startValue + ((x - down.position.x) - (y - down.position.y)) / scalePx * span)
+                        isDragging = true
+                        try {
+                            currentOnValueChange(valueAt(first.position.x, first.position.y))
+                            drag(first.id) { change ->
+                                change.consume()
+                                currentOnValueChange(valueAt(change.position.x, change.position.y))
+                            }
                         } finally {
                             isDragging = false
                         }
