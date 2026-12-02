@@ -592,7 +592,13 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             // Skip the default placeholder: pushing it would briefly switch a running engine to
             // Legacy mode with a flat curve (audible glitch when reopening the app).
-            uiState.filter { it.isLoaded }.collect { state ->
+            combine(uiState.filter { it.isLoaded }, repository.hearingProfile) { s, hp -> s to hp }.collect { (state, hearingProfile) ->
+                // adaptive mode: the measured correction replaces the (manual) hearing curve layer
+                val adaptiveCurve = com.audioeq.audio.HearingCorrection.toHearingCurve(
+                    result = hearingProfile?.result,
+                    level = hearingProfile?.correctionLevel ?: 0,
+                    speakerRoute = state.activeRoute == com.audioeq.model.OutputRoute.SPEAKER
+                )
                 val allHp = repository.getAllHeadphoneProfiles()
                 val selHp = allHp.find { it.id == state.headphoneProfileId }
                 val effectiveBands = if (state.isEqEnabled) state.bands.map { it.gainDb * state.intensity } else List(state.bands.size) { 0f }
@@ -623,7 +629,7 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
                     speakerCalibrationEnabled = state.speakerCalEnabled,
                     speakerCalStrength = state.speakerCalStrength,
                     speakerCorrection31Db = state.speakerCorrection31Db,
-                    hearingCurve = state.hearingCurve,
+                    hearingCurve = adaptiveCurve ?: state.hearingCurve,
                     enhancerConfig = state.enhancerConfig,
                     compatibility10Band = state.compatibility10Band,
                     transientMode = state.transientMode,
@@ -1747,6 +1753,10 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
         val label = engineController.diagnostics.value.connectedProductName?.takeIf { it.isNotBlank() }
             ?: repository.activeRoute.value.label
         repository.saveHearingTestResult(label, result)
+    }
+
+    fun setHearingCorrectionLevel(level: Int) {
+        repository.setHearingCorrectionLevel(level)
     }
 
     /** Hearing protection consents (per device, not in backups). */

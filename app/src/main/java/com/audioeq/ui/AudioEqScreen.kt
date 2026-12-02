@@ -266,7 +266,8 @@ fun AudioEqScreen(
                         profile = hearingProfile,
                         masterEnabled = uiState.masterEnabled,
                         onStartTest = viewModel.hearingTest::open,
-                        onShowResult = { hearingProfile?.let { viewModel.hearingTest.showResult(it.result) } }
+                        onShowResult = { hearingProfile?.let { viewModel.hearingTest.showResult(it.result) } },
+                        onSetCorrectionLevel = viewModel::setHearingCorrectionLevel
                     )
                 }
 

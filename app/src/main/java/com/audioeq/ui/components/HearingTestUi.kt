@@ -83,6 +83,7 @@ fun HearingProfileCard(
     masterEnabled: Boolean,
     onStartTest: () -> Unit,
     onShowResult: () -> Unit,
+    onSetCorrectionLevel: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val palette = LocalMonetPalette.current
@@ -125,6 +126,30 @@ fun HearingProfileCard(
                     color = palette.onVar
                 )
                 Audiogram(profile.result, modifier = Modifier.fillMaxWidth().height(150.dp))
+                Text(
+                    text = "Hearing correction",
+                    fontFamily = SpaceGroteskFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                    color = palette.onSurface
+                )
+                Text(
+                    text = "Gently lifts the tones you hear less – your own sound stays on top.",
+                    fontSize = 12.sp,
+                    color = palette.onVar
+                )
+                V7SegmentedRow(
+                    options = listOf(0 to "Off", 1 to "Gentle", 2 to "Medium", 3 to "Strong"),
+                    selectedValue = profile.correctionLevel.coerceIn(0, 3),
+                    enabled = masterEnabled,
+                    onSelect = onSetCorrectionLevel,
+                    modifier = Modifier.testTag("hearing_correction_row")
+                )
+                Text(
+                    text = "Tip: start with Gentle and move to Medium after a few days – your ears need time to get used to it.",
+                    fontSize = 12.sp,
+                    color = palette.onVar
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     FilledTonalButton(
                         onClick = onShowResult,

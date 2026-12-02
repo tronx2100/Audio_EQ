@@ -19,7 +19,7 @@ class EqualizerDatabaseHelper(context: Context) :
 
     companion object {
         const val DATABASE_NAME = "audio_eq_studio.db"
-        const val DATABASE_VERSION = 15
+        const val DATABASE_VERSION = 16
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -211,6 +211,9 @@ class EqualizerDatabaseHelper(context: Context) :
         if (oldVersion < 15) {
             createHearingProfilesTable(db)
         }
+        if (oldVersion < 16) {
+            addColumnIfMissing(db, "hearing_profiles", "correction_level", "INTEGER NOT NULL DEFAULT 0")
+        }
         if (oldVersion < 14) {
             // v13 only existed in test builds (leveler_trim_db, now unused)
             addColumnIfMissing(db, "route_profiles", "leveler_boost_db", "REAL NOT NULL DEFAULT 6.0")
@@ -233,13 +236,20 @@ class EqualizerDatabaseHelper(context: Context) :
                 right_not_reached_json TEXT NOT NULL DEFAULT '[]',
                 catch_trials INTEGER NOT NULL DEFAULT 0,
                 catch_false INTEGER NOT NULL DEFAULT 0,
+                correction_level INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (device_key, person_id)
             )
             """.trimIndent()
         )
     }
 
-    fun saveHearingProfile(deviceKey: String, deviceLabel: String, r: com.audioeq.audio.HearingTestResult, personId: String = "me") {
+    fun saveHearingProfile(
+        deviceKey: String,
+        deviceLabel: String,
+        r: com.audioeq.audio.HearingTestResult,
+        correctionLevel: Int = 0,
+        personId: String = "me"
+    ) {
         val values = ContentValues().apply {
             put("device_key", deviceKey)
             put("person_id", personId)
@@ -252,6 +262,7 @@ class EqualizerDatabaseHelper(context: Context) :
             put("right_not_reached_json", org.json.JSONArray(r.rightNotReached).toString())
             put("catch_trials", r.catchTrials)
             put("catch_false", r.catchFalseYes)
+            put("correction_level", correctionLevel)
         }
         writableDatabase.insertWithOnConflict("hearing_profiles", null, values, SQLiteDatabase.CONFLICT_REPLACE)
     }
@@ -259,7 +270,8 @@ class EqualizerDatabaseHelper(context: Context) :
     fun loadHearingProfile(deviceKey: String, personId: String = "me"): com.audioeq.model.StoredHearingProfile? {
         readableDatabase.rawQuery(
             """SELECT device_label, measured_at, freqs_json, left_json, right_json,
-                      left_not_reached_json, right_not_reached_json, catch_trials, catch_false
+                      left_not_reached_json, right_not_reached_json, catch_trials, catch_false,
+                      correction_level
                FROM hearing_profiles WHERE device_key = ? AND person_id = ?""",
             arrayOf(deviceKey, personId)
         ).use { c ->
@@ -274,6 +286,7 @@ class EqualizerDatabaseHelper(context: Context) :
                 com.audioeq.model.StoredHearingProfile(
                     deviceKey = deviceKey,
                     deviceLabel = c.getString(0),
+                    correctionLevel = c.getInt(9),
                     result = com.audioeq.audio.HearingTestResult(
                         frequenciesHz = freqs,
                         leftThresholdsDb = jsonToFloats(c.getString(3), freqs.size),
@@ -289,6 +302,11 @@ class EqualizerDatabaseHelper(context: Context) :
                 null
             }
         }
+    }
+
+    fun setHearingCorrectionLevel(deviceKey: String, level: Int, personId: String = "me") {
+        val values = ContentValues().apply { put("correction_level", level) }
+        writableDatabase.update("hearing_profiles", values, "device_key = ? AND person_id = ?", arrayOf(deviceKey, personId))
     }
 
     private fun addColumnIfMissing(db: SQLiteDatabase, table: String, column: String, definition: String) {

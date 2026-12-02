@@ -281,7 +281,15 @@ class EqRepository(context: Context) {
 
     fun saveHearingTestResult(deviceLabel: String, result: com.audioeq.audio.HearingTestResult) {
         val key = _activeDeviceKey.value
-        dbHelper.saveHearingProfile(key, deviceLabel, result)
+        // a new measurement keeps the chosen correction level for this headset
+        val level = dbHelper.loadHearingProfile(key)?.correctionLevel ?: 0
+        dbHelper.saveHearingProfile(key, deviceLabel, result, level)
+        _hearingProfile.value = dbHelper.loadHearingProfile(key)
+    }
+
+    fun setHearingCorrectionLevel(level: Int) {
+        val key = _activeDeviceKey.value
+        dbHelper.setHearingCorrectionLevel(key, level.coerceIn(0, 3))
         _hearingProfile.value = dbHelper.loadHearingProfile(key)
     }
 

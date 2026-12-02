@@ -745,5 +745,7 @@ object EqConstants {
 data class StoredHearingProfile(
     val deviceKey: String,
     val deviceLabel: String,
-    val result: com.audioeq.audio.HearingTestResult
+    val result: com.audioeq.audio.HearingTestResult,
+    /** adaptive mode level: 0 off, 1 gentle, 2 medium, 3 strong */
+    val correctionLevel: Int = 0
 )

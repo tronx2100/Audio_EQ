@@ -61,6 +61,24 @@ class HearingProfileStoreTest {
     }
 
     @Test
+    fun `correction level is stored per headset and survives a new measurement and backup`() {
+        val repo = EqRepository(context)
+        repo.switchOutputRoute(OutputRoute.BLUETOOTH, "bt:AA:BB")
+        repo.saveHearingTestResult("My Buds", sample)
+        assertEquals(0, repo.hearingProfile.value?.correctionLevel)
+        repo.setHearingCorrectionLevel(2)
+        assertEquals(2, repo.hearingProfile.value?.correctionLevel)
+        // measuring again keeps the chosen level
+        repo.saveHearingTestResult("My Buds", sample.copy(measuredAtMs = sample.measuredAtMs + 1000))
+        assertEquals(2, repo.hearingProfile.value?.correctionLevel)
+        val backup = repo.exportSettingsJson("test")
+        context.deleteDatabase(EqualizerDatabaseHelper.DATABASE_NAME)
+        EqRepository(context).importSettingsJson(backup)
+        val restored = EqRepository(context).also { it.switchOutputRoute(OutputRoute.BLUETOOTH, "bt:AA:BB") }
+        assertEquals(2, restored.hearingProfile.value?.correctionLevel)
+    }
+
+    @Test
     fun `hearing profile travels in the settings backup`() {
         val repo = EqRepository(context)
         repo.switchOutputRoute(OutputRoute.BLUETOOTH, "bt:AA:BB")
