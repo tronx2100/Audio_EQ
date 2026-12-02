@@ -60,7 +60,6 @@ data class EqUiState(
     val bands: List<EqBand> = emptyList(),
     val rightBands: List<EqBand> = emptyList(),
     val isEqEnabled: Boolean = true,
-    val isAbCompare: Boolean = false,
     val editingRightChannel: Boolean = false,
     val intensity: Float = 1.0f,
     val ceilingDb: Float = 0.0f,
@@ -203,7 +202,6 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
     )
     private val _githubUpdateState = MutableStateFlow<GitHubUpdateState>(GitHubUpdateState.Idle)
     private val _isEqEnabled = MutableStateFlow(true)
-    private val _isAbCompare = MutableStateFlow(false)
     private val _editingRightChannel = MutableStateFlow(false)
 
     private val flow1A = combine(
@@ -227,11 +225,10 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
 
     private val flow1C = combine(
         _isEqEnabled,
-        _isAbCompare,
         _editingRightChannel,
         repository.deviceIntensity
-    ) { eq, ab, er, int ->
-        Intermediate1C(eq, ab, er, int)
+    ) { eq, er, int ->
+        Intermediate1C(eq, er, int)
     }
 
     private val flowP1 = combine(flow1A, flow1B, flow1C) { a, b, c ->
@@ -263,7 +260,6 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
             hearingCurve = b.hearingCurve,
             enhancerConfig = b.enhancerConfig,
             isEqEnabled = c.isEqEnabled,
-            isAbCompare = c.isAbCompare,
             editingRightChannel = c.editingRightChannel,
             intensity = c.intensity,
             customHeadphoneProfiles = b.customHeadphoneProfiles
@@ -446,12 +442,12 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
             val contourAtBand = contour10.getOrElse(i) { 0.0 }.toFloat()
             (eqGain + tiltAtBand + hpAtBand + contourAtBand).coerceIn(-12.0f, 12.0f)
         }
-        val effectiveGains = if (!p1.masterEnabled || p1.isAbCompare) {
+        val effectiveGains = if (!p1.masterEnabled) {
             List(10) { 0f }
         } else {
             baseWithTone10
         }
-        val computedCeilingDb = if (!p1.masterEnabled || p1.isAbCompare) {
+        val computedCeilingDb = if (!p1.masterEnabled) {
             0.0f
         } else {
             val maxPositiveGain = (effectiveGains.maxOrNull() ?: 0f).coerceAtLeast(0f)
@@ -474,7 +470,6 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
             bands = p1.bands,
             rightBands = p1.rightBands,
             isEqEnabled = p1.isEqEnabled,
-            isAbCompare = p1.isAbCompare,
             editingRightChannel = p1.editingRightChannel,
             intensity = p1.intensity,
             ceilingDb = computedCeilingDb,
@@ -633,7 +628,6 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
                     compatibility10Band = state.compatibility10Band,
                     transientMode = state.transientMode,
                     usbBitPerfectEnabled = state.usbBitPerfectEnabled,
-                    abxBypassCurve = state.isAbCompare,
                     activeRoute = state.activeRoute,
                     musicOnlyTracking = state.musicOnlyTrackingEnabled,
                     legacyGlobalMixMode = state.legacyGlobalMixMode,
@@ -744,7 +738,6 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun resetAllEffectsForAutoEq() {
         _isEqEnabled.value = true
-        _isAbCompare.value = false
         repository.setDeviceIntensity(1.0f)
         repository.updateEnhancerConfig { EnhancerConfig() }
         val curHearing = repository.hearingCurve.value
@@ -1762,9 +1755,6 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun setAbCompare(enabled: Boolean) {
-        _isAbCompare.value = enabled
-    }
 
     fun setShowSettingsSheet(show: Boolean) {
         _showSettingsSheet.value = show
@@ -1812,7 +1802,6 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
 
     private data class Intermediate1C(
         val isEqEnabled: Boolean,
-        val isAbCompare: Boolean,
         val editingRightChannel: Boolean,
         val intensity: Float
     )
@@ -1881,7 +1870,6 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
         val hearingCurve: PersonalHearingCurve,
         val enhancerConfig: EnhancerConfig,
         val isEqEnabled: Boolean,
-        val isAbCompare: Boolean,
         val editingRightChannel: Boolean,
         val intensity: Float,
         val customHeadphoneProfiles: List<HeadphoneProfile> = emptyList()

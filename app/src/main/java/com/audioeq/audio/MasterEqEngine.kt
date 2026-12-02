@@ -69,7 +69,6 @@ data class EngineRenderParams(
     val transientMode: Boolean = false,
     val stftFrameDurationMs: Float = 40.0f,
     val usbBitPerfectEnabled: Boolean = false,
-    val abxBypassCurve: Boolean = false,
     val musicOnlyTracking: Boolean = true,
     val hardwareSampleRateHz: Int = 48000,
     val legacyGlobalMixMode: LegacyGlobalMixMode = LegacyGlobalMixMode.AUTO
@@ -784,7 +783,7 @@ class MasterEqEngine(
             DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION
         }
         val allowSid = requestedEngineMode.get() == EngineMode.LEGACY || sid > 0 || privilegedMix0FallbackActive
-        val initialEnable = params.masterEnabled && !usbBitPerfectActive && !params.abxBypassCurve && allowSid
+        val initialEnable = params.masterEnabled && !usbBitPerfectActive && allowSid
 
         val postEqOptions = if (requestedEngineMode.get() == EngineMode.LEGACY) {
             listOf(false, true)
@@ -997,7 +996,7 @@ class MasterEqEngine(
     ): Boolean {
         val priorities = EFFECT_PRIORITIES
         val allowSid = requestedEngineMode.get() == EngineMode.LEGACY || sid > 0 || privilegedMix0FallbackActive
-        val initialEnable = params.masterEnabled && !usbBitPerfectActive && !params.abxBypassCurve && allowSid
+        val initialEnable = params.masterEnabled && !usbBitPerfectActive && allowSid
         for (prio in priorities) {
             var eq: Equalizer? = null
             try {
@@ -1239,7 +1238,7 @@ class MasterEqEngine(
     }
 
     private fun applyParamsOnWorker(params: EngineRenderParams) {
-        val isSuspended = usbBitPerfectActive || params.abxBypassCurve
+        val isSuspended = usbBitPerfectActive
         val effectiveEnabled = params.masterEnabled && !isSuspended
 
         val volIdx = try {
@@ -1896,7 +1895,7 @@ class MasterEqEngine(
                 val isLegacyMode = currentMode == EngineMode.LEGACY
                 // Loudness leveler re-tunes the final limiter stage into a slow linked compressor
                 // with make-up gain (see LoudnessLeveler). Off = limiter exactly as before.
-                val levelerActive = sessionEnabled && params.levelerEnabled && !params.abxBypassCurve
+                val levelerActive = sessionEnabled && params.levelerEnabled
                 val leveler = LoudnessLeveler.settingsFor(params.levelerStrength, params.levelerBoostDb)
                 val limActive = sessionEnabled && (levelerActive || params.limiterEnabled || intentionalBassLiftActive || isLegacyMode)
                 val limAttackMs = if (levelerActive) leveler.attackMs else 1.0f
@@ -2250,7 +2249,7 @@ class MasterEqEngine(
 
     private fun isSession0HealthyInternal(): Boolean {
         val params = latestParams.get()
-        val wantEnabled = params.masterEnabled && !usbBitPerfectActive && !params.abxBypassCurve &&
+        val wantEnabled = params.masterEnabled && !usbBitPerfectActive &&
             (requestedEngineMode.get() == EngineMode.LEGACY || privilegedMix0FallbackActive)
         val dp0 = dpSessions[0]
         if (dp0 != null) {

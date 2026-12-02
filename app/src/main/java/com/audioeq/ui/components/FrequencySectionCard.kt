@@ -74,7 +74,6 @@ private val FREQ_LABELS = listOf("31", "62", "125", "250", "500", "1k", "2k", "4
 fun EqualizerCard(
     masterEnabled: Boolean = true,
     isEnabled: Boolean,
-    isAbCompare: Boolean,
     usbBitPerfectActive: Boolean,
     intensity: Float,
     activeRoute: OutputRoute,
@@ -112,7 +111,6 @@ fun EqualizerCard(
         !masterEnabled -> "Master is off · all effects disabled"
         !isEnabled -> "Equalizer is off · Tone & Enhancers active"
         usbBitPerfectActive -> "USB Bit-Perfect ON · EQ bypassed"
-        isAbCompare -> "A/B bypass comparison active"
         else -> String.format(Locale.US, "%.1f× intensity", intensity)
     }
 
@@ -274,7 +272,7 @@ fun EqualizerCard(
 
             FrequencyResponseGraph(
                 displayGainsDb = effectiveGainsDb,
-                isEnabled = masterEnabled && !isAbCompare && !usbBitPerfectActive
+                isEnabled = masterEnabled && !usbBitPerfectActive
             )
 
             Row(
@@ -506,7 +504,6 @@ fun ToneCard(
     tiltTrebleDb: Float,
     intensity: Float,
     volumeContourEnabled: Boolean,
-    isAbCompare: Boolean,
     levelerEnabled: Boolean = false,
     levelerStrength: Int = 2,
     levelerBoostDb: Float = 6f,
@@ -517,7 +514,6 @@ fun ToneCard(
     onTiltTrebleChange: (Float) -> Unit,
     onIntensityChange: (Float) -> Unit,
     onToggleVolumeContour: (Boolean) -> Unit,
-    onToggleAbCompare: (Boolean) -> Unit,
     onToggleLeveler: (Boolean) -> Unit = {},
     onSelectLevelerStrength: (Int) -> Unit = {},
     onLevelerBoostChange: (Float) -> Unit = {},
@@ -737,16 +733,6 @@ fun ToneCard(
                 }
             }
 
-            HorizontalDivider(color = palette.outlineV)
-
-            V7SwitchRow(
-                title = "A/B loudness compare",
-                subtitle = "Level-matched bypass comparison",
-                checked = isAbCompare,
-                enabled = masterEnabled,
-                onCheckedChange = onToggleAbCompare,
-                testTag = "ab_compare_switch"
-            )
         }
     }
 }

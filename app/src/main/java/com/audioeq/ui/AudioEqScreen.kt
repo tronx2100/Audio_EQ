@@ -158,7 +158,6 @@ fun AudioEqScreen(
                     EqualizerCard(
                         masterEnabled = uiState.masterEnabled,
                         isEnabled = uiState.isEqEnabled,
-                        isAbCompare = uiState.isAbCompare,
                         usbBitPerfectActive = uiState.usbBitPerfectEnabled,
                         intensity = uiState.intensity,
                         activeRoute = uiState.activeRoute,
@@ -186,7 +185,6 @@ fun AudioEqScreen(
                         levelerStrength = uiState.levelerStrength,
                         levelerBoostDb = uiState.levelerBoostDb,
                         levelerAvailable = uiState.diagnostics.dynamicsProcessingSupported,
-                        isAbCompare = uiState.isAbCompare,
                         useKnobs = uiState.useKnobs,
                         deepBassEnabled = uiState.enhancerConfig.deepBassEnabled,
                         onTiltBassChange = viewModel::setTiltBassDb,
@@ -196,7 +194,6 @@ fun AudioEqScreen(
                         onToggleLeveler = viewModel::setLevelerEnabled,
                         onSelectLevelerStrength = viewModel::setLevelerStrength,
                         onLevelerBoostChange = viewModel::setLevelerBoostDb,
-                        onToggleAbCompare = viewModel::setAbCompare,
                         onToggleDeepBass = viewModel::setDeepBassEnabled
                     )
                 }

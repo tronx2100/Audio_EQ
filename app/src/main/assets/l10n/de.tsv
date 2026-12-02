@@ -61,7 +61,6 @@ AIR	LUFT
 Master is off · all effects disabled	Hauptschalter aus · alle Effekte deaktiviert
 Equalizer is off · Tone & Enhancers active	Equalizer aus · Klang & Enhancer aktiv
 USB Bit-Perfect ON · EQ bypassed	USB Bit-Perfect AN · EQ umgangen
-A/B bypass comparison active	A/B-Bypass-Vergleich aktiv
 Disable Equalizer only	Nur Equalizer ausschalten
 Enable Equalizer	Equalizer einschalten
 Left Channel (10-Band)	Linker Kanal (10 Bänder)
@@ -87,8 +86,6 @@ Deep+ 1.3×	Tief+ 1,3×
 Deep bass	Tiefbass
 Volume contour	Lautstärke-Kontur
 Lifts bass and treble at low volume	Hebt Bass und Höhen bei geringer Lautstärke an
-A/B loudness compare	A/B-Lautheitsvergleich
-Level-matched bypass comparison	Pegelangeglichener Bypass-Vergleich
 
 # ---------- Enhancers ----------
 Audio Enhancers	Audio-Enhancer
