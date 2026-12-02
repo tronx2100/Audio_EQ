@@ -1439,6 +1439,10 @@ fun SettingsAndDiagnosticsSheet(
     onSelectSeedHex: (String, Boolean) -> Unit,
     onSetGithubRepo: (String) -> Unit = {},
     onCheckGithubUpdates: () -> Unit = {},
+    allowSafeVolumeBypass: Boolean = false,
+    stopOtherEqualizers: Boolean = false,
+    onSetAllowSafeVolumeBypass: (Boolean) -> Unit = {},
+    onSetStopOtherEqualizers: (Boolean) -> Unit = {},
     onExportSettings: (Uri) -> Unit = {},
     onImportSettings: (Uri) -> Unit = {},
     onDismiss: () -> Unit
@@ -1693,6 +1697,57 @@ fun SettingsAndDiagnosticsSheet(
                     fontSize = 11.sp,
                     color = palette.onVar
                 )
+            }
+
+            SettingsGroupCard(title = "HEARING PROTECTION") {
+                var confirmBypass by remember { mutableStateOf(false) }
+                Text(
+                    text = "Only matters in ADB/Shizuku and Root mode. Both are off by default.",
+                    fontSize = 12.sp,
+                    color = palette.onVar
+                )
+                V7SwitchRow(
+                    title = "Turn off Android's volume warning",
+                    subtitle = "Android warns you when music is too loud for too long. That protects your ears.",
+                    checked = allowSafeVolumeBypass,
+                    enabled = true,
+                    onCheckedChange = { on -> if (on) confirmBypass = true else onSetAllowSafeVolumeBypass(false) },
+                    testTag = "hp_safe_volume_switch"
+                )
+                HorizontalDivider(color = palette.outlineV.copy(alpha = 0.5f))
+                V7SwitchRow(
+                    title = "Close other equalizers",
+                    subtitle = "Stops the phone maker's sound apps so two equalizers don't run at the same time.",
+                    checked = stopOtherEqualizers,
+                    enabled = true,
+                    onCheckedChange = onSetStopOtherEqualizers,
+                    testTag = "hp_stop_other_eqs_switch"
+                )
+                if (confirmBypass) {
+                    AlertDialog(
+                        onDismissRequest = { confirmBypass = false },
+                        title = { Text("Really turn off the volume warning?") },
+                        text = {
+                            Text(
+                                "Very loud music for a long time can damage your ears for good. " +
+                                    "Without the warning, Android will no longer remind you. " +
+                                    "You can switch it back on here at any time."
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    confirmBypass = false
+                                    onSetAllowSafeVolumeBypass(true)
+                                },
+                                modifier = Modifier.testTag("hp_confirm_bypass_button")
+                            ) { Text("Turn off") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { confirmBypass = false }) { Text("Keep warning") }
+                        }
+                    )
+                }
             }
 
             SettingsGroupCard(title = "ADVANCED AUDIO TRACKING (MUSIC APPS ONLY)") {

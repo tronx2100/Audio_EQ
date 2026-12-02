@@ -24,6 +24,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import com.audioeq.ui.l10n.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -56,6 +58,7 @@ fun AudioEqScreen(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalMonetPalette.current
+    val hearingProtection by viewModel.hearingProtection.collectAsState()
 
     val bgBrush = Brush.verticalGradient(
         colors = listOf(
@@ -370,6 +373,10 @@ fun AudioEqScreen(
             onSelectSeedHex = viewModel::setSeedHex,
             onSetGithubRepo = viewModel::setGithubRepo,
             onCheckGithubUpdates = { viewModel.checkForGithubUpdates() },
+            allowSafeVolumeBypass = hearingProtection.allowSafeVolumeBypass,
+            stopOtherEqualizers = hearingProtection.stopOtherEqualizers,
+            onSetAllowSafeVolumeBypass = viewModel::setAllowSafeVolumeBypass,
+            onSetStopOtherEqualizers = viewModel::setStopOtherEqualizers,
             onExportSettings = viewModel::exportSettings,
             onImportSettings = viewModel::importSettings,
             onDismiss = { viewModel.setShowSettingsSheet(false) }

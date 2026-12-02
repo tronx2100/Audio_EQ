@@ -1740,6 +1740,20 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
         toggleIso226(enabled)
     }
 
+    /** Hearing protection consents (per device, not in backups). */
+    val hearingProtection = repository.hearingProtection
+
+    fun setAllowSafeVolumeBypass(allow: Boolean) {
+        repository.setAllowSafeVolumeBypass(allow)
+        // switching on applies the bypass, switching off restores Android's warning
+        engineController.reapplyHearingProtection()
+    }
+
+    fun setStopOtherEqualizers(stop: Boolean) {
+        repository.setStopOtherEqualizers(stop)
+        if (stop) engineController.reapplyHearingProtection()
+    }
+
     fun setLevelerEnabled(enabled: Boolean) {
         repository.updateCurrentRouteProfile { it.copy(levelerEnabled = enabled) }
     }

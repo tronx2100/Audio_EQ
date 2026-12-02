@@ -275,6 +275,20 @@ class EqRepository(context: Context) {
         _themeMode.value = normalized
     }
 
+    private val _hearingProtection = MutableStateFlow(com.audioeq.audio.HearingProtection.read(context))
+    val hearingProtection: StateFlow<com.audioeq.audio.HearingProtection.Choices> = _hearingProtection.asStateFlow()
+    private val appContext = context.applicationContext
+
+    fun setAllowSafeVolumeBypass(allow: Boolean) {
+        com.audioeq.audio.HearingProtection.setAllowSafeVolumeBypass(appContext, allow)
+        _hearingProtection.value = com.audioeq.audio.HearingProtection.read(appContext)
+    }
+
+    fun setStopOtherEqualizers(stop: Boolean) {
+        com.audioeq.audio.HearingProtection.setStopOtherEqualizers(appContext, stop)
+        _hearingProtection.value = com.audioeq.audio.HearingProtection.read(appContext)
+    }
+
     fun setUseKnobs(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_USE_KNOBS, enabled).apply()
         _useKnobs.value = enabled

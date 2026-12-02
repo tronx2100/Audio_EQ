@@ -39,7 +39,7 @@ object SettingsBackup {
         "engine_mode",
         "active_route",
         "active_device_key"
-    )
+    ) + com.audioeq.audio.HearingProtection.DEVICE_ONLY_KEYS
 
     data class ImportResult(
         val customPresets: Int,

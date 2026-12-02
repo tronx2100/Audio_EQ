@@ -185,6 +185,32 @@ class AudioEngineController(
         refreshDiagnostics()
     }
 
+    /** Re-applies the hearing protection choices on the next privileged sync. */
+    fun reapplyHearingProtection() {
+        systemEqResolved = false
+        triggerImmediateSessionSync()
+    }
+
+    private fun applySafeVolumeChoice(protection: HearingProtection.Choices): Boolean {
+        return if (protection.allowSafeVolumeBypass) {
+            val current = shizukuManager.readSafeMediaVolumeState()
+            // "2" may already be our own earlier change, so it is not a trustworthy original value
+            if (current != "2") HearingProtection.rememberOriginalSafeVolumeState(context, current)
+            val ok = shizukuManager.bypassSafeMediaVolumeCap()
+            if (ok) HearingProtection.setRestorePending(context, true)
+            ok
+        } else {
+            if (HearingProtection.isRestorePending(context)) {
+                val restored = shizukuManager.restoreSafeMediaVolume(HearingProtection.originalSafeVolumeState(context))
+                if (restored) {
+                    HearingProtection.setRestorePending(context, false)
+                    HearingProtection.clearOriginalSafeVolumeState(context)
+                }
+            }
+            false
+        }
+    }
+
     fun triggerImmediateSessionSync() {
         forceNextSync = true
         controllerScope.launch {
@@ -242,8 +268,14 @@ class AudioEngineController(
             masterEngine.syncDiscoveredSessions(merged)
             currentSampleRateHz = shizukuManager.readHardwareSampleRateHz()
             if (!systemEqResolved) {
-                val stopped = shizukuManager.stopCompetingSystemAudioEffects()
-                val safeVol = shizukuManager.bypassSafeMediaVolumeCap()
+                // Only with the user's explicit consent (Settings → Hearing protection)
+                val protection = HearingProtection.read(context)
+                val stopped = if (protection.stopOtherEqualizers) {
+                    shizukuManager.stopCompetingSystemAudioEffects()
+                } else {
+                    false
+                }
+                val safeVol = applySafeVolumeChoice(protection)
                 val rootOpt = if (mode == EngineMode.ROOT) {
                     shizukuManager.applyRootAudioFlingerOptimizations()
                 } else {

@@ -548,3 +548,15 @@ Gentle	Sanft
 Normal	Normal
 Strong	Kräftig
 Boost for quiet sources	Anhebung leiser Sender
+
+# ---------- Hearing protection ----------
+HEARING PROTECTION	GEHÖRSCHUTZ
+Only matters in ADB/Shizuku and Root mode. Both are off by default.	Nur im ADB/Shizuku- und Root-Modus wichtig. Beides ist anfangs aus.
+Turn off Android's volume warning	Lautstärke-Warnung von Android abschalten
+Android warns you when music is too loud for too long. That protects your ears.	Android warnt dich, wenn Musik zu lange zu laut ist. Das schützt deine Ohren.
+Close other equalizers	Andere Equalizer schließen
+Stops the phone maker's sound apps so two equalizers don't run at the same time.	Beendet die Klang-Apps vom Handy-Hersteller, damit nicht zwei Equalizer gleichzeitig laufen.
+Really turn off the volume warning?	Lautstärke-Warnung wirklich abschalten?
+Very loud music for a long time can damage your ears for good. Without the warning, Android will no longer remind you. You can switch it back on here at any time.	Sehr laute Musik über lange Zeit kann deine Ohren für immer schädigen. Ohne die Warnung erinnert dich Android nicht mehr daran. Du kannst sie hier jederzeit wieder einschalten.
+Turn off	Abschalten
+Keep warning	Warnung behalten

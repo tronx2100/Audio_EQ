@@ -418,9 +418,28 @@ object ShizukuManager {
             for (pkg in packagesToStop) {
                 append("am force-stop ").append(pkg).append(" >/dev/null 2>&1; ")
             }
-            append("settings put system sound_effects_enabled 0 >/dev/null 2>&1; echo ok")
+            // Touch sounds (sound_effects_enabled) are unrelated to equalizers and are left alone.
+            append("echo ok")
         }
         return execPrivilegedCommand(stopCmd)?.contains("ok") == true
+    }
+
+    /** Android's current safe-media-volume state (0 not configured, 1 disabled, 2 inactive, 3 active). */
+    fun readSafeMediaVolumeState(): String? =
+        execPrivilegedCommand("settings get global audio_safe_volume_state")?.trim()?.takeIf { it.isNotEmpty() }
+
+    /**
+     * Puts Android's volume warning back. [originalState] is the value before this app changed it;
+     * if it is unknown (or was itself "inactive"), the setting is removed so Android uses its own default.
+     */
+    fun restoreSafeMediaVolume(originalState: String?): Boolean {
+        val orig = originalState?.trim()
+        val cmd = if (orig != null && orig.all { it.isDigit() } && orig != "2") {
+            "settings put global audio_safe_volume_state $orig >/dev/null 2>&1; echo ok"
+        } else {
+            "settings delete global audio_safe_volume_state >/dev/null 2>&1; echo ok"
+        }
+        return execPrivilegedCommand(cmd)?.contains("ok") == true
     }
 
     fun bypassSafeMediaVolumeCap(): Boolean {
@@ -460,13 +479,6 @@ object ShizukuManager {
         }
     }
 
-    fun resolveSystemEqConflictIfRoot(): Boolean {
-        val stopped = stopCompetingSystemAudioEffects()
-        bypassSafeMediaVolumeCap()
-        if (!isRootAvailable()) return stopped
-        val rootOpt = applyRootAudioFlingerOptimizations()
-        return stopped || rootOpt
-    }
 
     @Volatile private var service: IUserService? = null
     @Volatile private var pending: CompletableDeferred<IUserService>? = null
