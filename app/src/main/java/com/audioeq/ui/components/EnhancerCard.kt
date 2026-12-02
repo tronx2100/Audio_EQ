@@ -447,27 +447,18 @@ fun EnhancerCard(
                 }
             }
 
-            // "Room": subtle reverb with three ready-made rooms (idea tronx2100) – never a hall
-            val roomStep = com.audioeq.audio.RoomReverb.stepFor(config.roomAmount)
-            val roomLabels = mapOf(1 to "Small", 2 to "Medium", 3 to "Large")
+            // "Room": subtle small-room reverb, simply on or off (idea tronx2100)
+            val roomOn = com.audioeq.audio.RoomReverb.stepFor(config.roomAmount) != com.audioeq.audio.RoomReverb.OFF
             EnhancerModuleContainer(
                 icon = Icons.Default.Waves,
                 title = "Room",
-                subtitle = "A touch of natural room – never a big hall",
-                badgeText = roomLabels[roomStep] ?: "OFF",
-                checked = roomStep != 0,
+                subtitle = "A touch of natural room",
+                badgeText = if (roomOn) "ON" else "OFF",
+                checked = roomOn,
                 enabled = enabled,
-                onCheckedChange = { on -> onRoomAmountChange(com.audioeq.audio.RoomReverb.amountFor(if (on) 1 else 0)) },
+                onCheckedChange = { on -> onRoomAmountChange(com.audioeq.audio.RoomReverb.amountFor(on)) },
                 testTag = "enhancer_room_switch"
-            ) {
-                V7SegmentedRow(
-                    options = listOf(1 to "Small", 2 to "Medium", 3 to "Large"),
-                    selectedValue = roomStep.coerceIn(1, 3),
-                    enabled = enabled,
-                    onSelect = { step -> onRoomAmountChange(com.audioeq.audio.RoomReverb.amountFor(step)) },
-                    modifier = Modifier.testTag("enhancer_room_row")
-                )
-            }
+            )
         }
     }
 }

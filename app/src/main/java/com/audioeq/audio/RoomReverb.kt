@@ -5,13 +5,13 @@ import android.media.audiofx.PresetReverb
 import java.util.UUID
 
 /**
- * "Room": a subtle reverb with three ready-made rooms – Small, Medium, Large (idea: tronx2100). Halls
- * are deliberately left out.
+ * "Room": a subtle small-room reverb, simply on or off (idea: tronx2100).
  *
  * Android's reverbs are *auxiliary* effects by default, which other apps would have to feed themselves.
  * The *insert* implementation of the preset reverb hooks directly into a session like our EQ. Tested
  * on device: the insert *environmental* reverb reports active but renders nothing audible, the insert
- * *preset* reverb works – and it has no continuous strength, hence the steps.
+ * *preset* reverb works, but on the test device only the small room was audible (medium/large made no
+ * difference) – so the control is a plain switch with the small room.
  *
  * Creation: the public [PresetReverb] class directly where Android picks the insert implementation;
  * otherwise the hidden constructor places the insert implementation into the session's chain and the
@@ -22,35 +22,19 @@ object RoomReverb {
 
     const val OFF = 0
     const val SMALL = 1
-    const val MEDIUM = 2
-    const val LARGE = 3
 
     /** AOSP "reverb_pre_ins" (libreverbwrapper). */
     val INSERT_PRESET_REVERB_UUID: UUID = UUID.fromString("172cdf00-a3bc-11df-a72f-0002a5d5c51b")
 
     private const val TAG = "AudioEqRoom"
 
-    /** Stored amount (0..1) → room step. */
-    fun stepFor(amount: Float): Int = when {
-        amount <= 0.01f -> OFF
-        amount <= 0.34f -> SMALL
-        amount <= 0.67f -> MEDIUM
-        else -> LARGE
-    }
+    /** Stored amount (0..1, kept as a float for compatibility) → on (small room) or off. */
+    fun stepFor(amount: Float): Int = if (amount > 0.01f) SMALL else OFF
 
-    /** Room step → stored amount. */
-    fun amountFor(step: Int): Float = when (step) {
-        SMALL -> 0.33f
-        MEDIUM -> 0.66f
-        LARGE -> 1f
-        else -> 0f
-    }
+    /** Switch state → stored amount. */
+    fun amountFor(on: Boolean): Float = if (on) 0.33f else 0f
 
-    fun presetFor(step: Int): Short = when (step) {
-        SMALL -> PresetReverb.PRESET_SMALLROOM
-        LARGE -> PresetReverb.PRESET_LARGEROOM
-        else -> PresetReverb.PRESET_MEDIUMROOM
-    }
+    fun presetFor(@Suppress("UNUSED_PARAMETER") step: Int): Short = PresetReverb.PRESET_SMALLROOM
 
     private val ctor by lazy {
         runCatching {

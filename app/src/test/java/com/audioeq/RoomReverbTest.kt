@@ -17,14 +17,13 @@ import org.robolectric.annotation.Config
 class RoomReverbTest {
 
     @Test
-    fun `steps map to small medium large rooms and back`() {
+    fun `room is a simple switch with the small room`() {
         assertEquals(RoomReverb.OFF, RoomReverb.stepFor(0f))
-        for (step in 1..3) assertEquals(step, RoomReverb.stepFor(RoomReverb.amountFor(step)))
+        assertEquals(RoomReverb.SMALL, RoomReverb.stepFor(RoomReverb.amountFor(true)))
+        assertEquals(RoomReverb.OFF, RoomReverb.stepFor(RoomReverb.amountFor(false)))
+        // older stored values (slider / medium / large) simply mean "on"
+        assertEquals(RoomReverb.SMALL, RoomReverb.stepFor(0.9f))
         assertEquals(android.media.audiofx.PresetReverb.PRESET_SMALLROOM, RoomReverb.presetFor(RoomReverb.SMALL))
-        assertEquals(android.media.audiofx.PresetReverb.PRESET_LARGEROOM, RoomReverb.presetFor(RoomReverb.LARGE))
-        // old slider values land on the nearest step
-        assertEquals(RoomReverb.SMALL, RoomReverb.stepFor(0.3f))
-        assertEquals(RoomReverb.LARGE, RoomReverb.stepFor(0.9f))
     }
 
     @Test
