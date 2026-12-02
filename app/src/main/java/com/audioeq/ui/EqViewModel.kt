@@ -1755,6 +1755,10 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
         repository.saveHearingTestResult(label, result)
     }
 
+    val hearingReferenceAge = repository.hearingReferenceAge
+
+    fun setHearingReferenceAge(age: Int) = repository.setHearingReferenceAge(age)
+
     fun setHearingCorrectionLevel(level: Int) {
         repository.setHearingCorrectionLevel(level)
     }

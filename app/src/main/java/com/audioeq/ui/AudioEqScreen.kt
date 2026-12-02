@@ -63,6 +63,7 @@ fun AudioEqScreen(
     val hearingProtection by viewModel.hearingProtection.collectAsState()
     val hearingProfile by viewModel.hearingProfile.collectAsState()
     val hearingTestState by viewModel.hearingTest.state.collectAsState()
+    val hearingReferenceAge by viewModel.hearingReferenceAge.collectAsState()
 
     val bgBrush = Brush.verticalGradient(
         colors = listOf(
@@ -267,7 +268,9 @@ fun AudioEqScreen(
                         masterEnabled = uiState.masterEnabled,
                         onStartTest = viewModel.hearingTest::open,
                         onShowResult = { hearingProfile?.let { viewModel.hearingTest.showResult(it.result) } },
-                        onSetCorrectionLevel = viewModel::setHearingCorrectionLevel
+                        onSetCorrectionLevel = viewModel::setHearingCorrectionLevel,
+                        referenceAge = hearingReferenceAge,
+                        autoEqActive = uiState.headphoneProfileId != "none"
                     )
                 }
 
@@ -289,7 +292,9 @@ fun AudioEqScreen(
             onAnswer = viewModel.hearingTest::answer,
             onResumeVolume = { viewModel.hearingTest.resumeAfterVolume() },
             onRefreshVolume = viewModel.hearingTest::refreshVolume,
-            onClose = viewModel.hearingTest::close
+            onClose = viewModel.hearingTest::close,
+            referenceAge = hearingReferenceAge,
+            onSetReferenceAge = viewModel::setHearingReferenceAge
         )
     }
 

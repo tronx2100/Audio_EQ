@@ -62,14 +62,6 @@ import kotlin.math.ceil
 import kotlin.math.ln
 import kotlin.math.roundToInt
 
-/**
- * Typical shape of a 40-year-old's hearing (idea: tronx2100): approximate age-related threshold shift
- * after ISO 7029 (median, men and women averaged, rounded), expressed relative to the best band like
- * our own results. A guide value for the chart – not a norm comparison (our test is not calibrated).
- */
-private val TYPICAL_AGE_40_RELATIVE_DB = mapOf(
-    250 to 0f, 500 to 0f, 1000 to 1f, 2000 to 2f, 3000 to 4f, 4000 to 5f, 6000 to 7f, 8000 to 8f
-)
 private val REFERENCE_COLOR = Color(0xFF9E9E9E)
 
 private val LEFT_EAR_COLOR = Color(0xFF2F6FED)
@@ -84,6 +76,8 @@ fun HearingProfileCard(
     onStartTest: () -> Unit,
     onShowResult: () -> Unit,
     onSetCorrectionLevel: (Int) -> Unit = {},
+    referenceAge: Int = com.audioeq.audio.AgeReference.DEFAULT_AGE,
+    autoEqActive: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalMonetPalette.current
@@ -125,7 +119,7 @@ fun HearingProfileCard(
                     fontSize = 13.sp,
                     color = palette.onVar
                 )
-                Audiogram(profile.result, modifier = Modifier.fillMaxWidth().height(150.dp))
+                Audiogram(profile.result, modifier = Modifier.fillMaxWidth().height(150.dp), referenceAge = referenceAge)
                 Text(
                     text = "Hearing correction",
                     fontFamily = SpaceGroteskFontFamily,
@@ -150,6 +144,13 @@ fun HearingProfileCard(
                     fontSize = 12.sp,
                     color = palette.onVar
                 )
+                if (autoEqActive && profile.correctionLevel > 0) {
+                    Text(
+                        text = "Tip: the hearing correction already balances your headphones – you usually don't need an extra AutoEq profile.",
+                        fontSize = 12.sp,
+                        color = palette.primary
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     FilledTonalButton(
                         onClick = onShowResult,
@@ -178,7 +179,9 @@ fun HearingTestDialog(
     onAnswer: (Boolean) -> Unit,
     onResumeVolume: () -> Unit,
     onRefreshVolume: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    referenceAge: Int = com.audioeq.audio.AgeReference.DEFAULT_AGE,
+    onSetReferenceAge: (Int) -> Unit = {}
 ) {
     val palette = LocalMonetPalette.current
     Dialog(
@@ -213,7 +216,7 @@ fun HearingTestDialog(
                     Phase.SIDE_WRONG -> SideWrongStep(onRetrySide)
                     Phase.TESTING -> QuestionStep(state, onAnswer)
                     Phase.VOLUME_CHANGED -> VolumeChangedStep(state, onResumeVolume)
-                    Phase.RESULT -> state.result?.let { ResultStep(it, onClose) }
+                    Phase.RESULT -> state.result?.let { ResultStep(it, referenceAge, onSetReferenceAge, onClose) }
                     Phase.CLOSED -> Unit
                 }
             }
@@ -357,14 +360,27 @@ private fun VolumeChangedStep(state: HearingTestUiState, onResume: () -> Unit) {
 }
 
 @Composable
-private fun ResultStep(result: HearingTestResult, onDone: () -> Unit) {
+private fun ResultStep(
+    result: HearingTestResult,
+    referenceAge: Int,
+    onSetReferenceAge: (Int) -> Unit,
+    onDone: () -> Unit
+) {
     val palette = LocalMonetPalette.current
-    Audiogram(result, modifier = Modifier.fillMaxWidth().height(230.dp))
+    Audiogram(result, modifier = Modifier.fillMaxWidth().height(230.dp), referenceAge = referenceAge)
     Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
         Text("✕ Left ear", color = LEFT_EAR_COLOR, fontWeight = FontWeight.SemiBold)
         Text("○ Right ear", color = RIGHT_EAR_COLOR, fontWeight = FontWeight.SemiBold)
     }
-    Text("Grey: typical at 40 (guide value)", color = REFERENCE_COLOR, fontWeight = FontWeight.SemiBold)
+    Text("Grey: typical at $referenceAge (guide value)", color = REFERENCE_COLOR, fontWeight = FontWeight.SemiBold)
+    Text("Compare with age (optional):", fontSize = 13.sp, color = palette.onVar)
+    V7SegmentedRow(
+        options = com.audioeq.audio.AgeReference.AGES.map { it to "$it" },
+        selectedValue = com.audioeq.audio.AgeReference.normalize(referenceAge),
+        enabled = true,
+        onSelect = onSetReferenceAge,
+        modifier = Modifier.testTag("reference_age_row")
+    )
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -385,13 +401,14 @@ private fun freqShort(hz: Int) = if (hz >= 1000) "${hz / 1000}k" else "$hz"
 
 /** Classic hearing chart: frequency left→right, "hears less" downwards; left ✕ blue, right ○ red. */
 @Composable
-fun Audiogram(result: HearingTestResult, modifier: Modifier = Modifier) {
+fun Audiogram(result: HearingTestResult, modifier: Modifier = Modifier, referenceAge: Int = com.audioeq.audio.AgeReference.DEFAULT_AGE) {
     val palette = LocalMonetPalette.current
     val gridColor = palette.outlineV
     val labelColor = palette.onVar
     val lossL = result.relativeLossDb(Ear.LEFT)
     val lossR = result.relativeLossDb(Ear.RIGHT)
-    val maxLoss = maxOf(30f, ceil(((lossL + lossR).maxOrNull() ?: 0f) / 10f) * 10f)
+    val refMax = result.frequenciesHz.maxOfOrNull { com.audioeq.audio.AgeReference.relativeLossDb(referenceAge, it) } ?: 0f
+    val maxLoss = maxOf(30f, ceil((maxOf((lossL + lossR).maxOrNull() ?: 0f, refMax)) / 10f) * 10f)
     Canvas(modifier = modifier) {
         val padL = 34.dp.toPx()
         val padB = 34.dp.toPx()
@@ -420,8 +437,8 @@ fun Audiogram(result: HearingTestResult, modifier: Modifier = Modifier) {
             drawLine(gridColor.copy(alpha = 0.5f), Offset(x(hz), padT), Offset(x(hz), padT + h), strokeWidth = 1f)
             drawContext.canvas.nativeCanvas.drawText(freqShort(hz), x(hz), size.height - 4f, paint)
         }
-        // grey background: typical 40-year-old (guide value)
-        val ref = result.frequenciesHz.map { TYPICAL_AGE_40_RELATIVE_DB[it] ?: 0f }
+        // grey background: typical hearing at the chosen age (guide value)
+        val ref = result.frequenciesHz.map { com.audioeq.audio.AgeReference.relativeLossDb(referenceAge, it) }
         val refPath = Path()
         val area = Path()
         area.moveTo(x(result.frequenciesHz.first()), y(0f))

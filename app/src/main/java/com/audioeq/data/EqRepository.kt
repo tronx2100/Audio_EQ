@@ -293,6 +293,18 @@ class EqRepository(context: Context) {
         _hearingProfile.value = dbHelper.loadHearingProfile(key)
     }
 
+    private val _hearingReferenceAge = MutableStateFlow(
+        com.audioeq.audio.AgeReference.normalize(prefs.getInt("hearing_reference_age", com.audioeq.audio.AgeReference.DEFAULT_AGE))
+    )
+    /** Optional age for the grey reference curve in the hearing chart. */
+    val hearingReferenceAge: StateFlow<Int> = _hearingReferenceAge.asStateFlow()
+
+    fun setHearingReferenceAge(age: Int) {
+        val a = com.audioeq.audio.AgeReference.normalize(age)
+        prefs.edit().putInt("hearing_reference_age", a).apply()
+        _hearingReferenceAge.value = a
+    }
+
     private val _hearingProtection = MutableStateFlow(com.audioeq.audio.HearingProtection.read(context))
     val hearingProtection: StateFlow<com.audioeq.audio.HearingProtection.Choices> = _hearingProtection.asStateFlow()
     private val appContext = context.applicationContext

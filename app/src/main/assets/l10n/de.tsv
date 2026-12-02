@@ -615,7 +615,6 @@ Please don't change the volume during the test.	Bitte verändere die Lautstärke
 ~Right ear: at {} you did not hear the beep even at the loudest step.	Rechtes Ohr: Bei {1} hast du den Ton auch bei der lautesten Stufe nicht gehört.
 Higher is better. 0 = your best hearing range. Arrow down = not heard even at the loudest step. Not a medical test.	Weiter oben ist besser. 0 = dein bester Hörbereich. Pfeil nach unten = auch bei der lautesten Stufe nicht gehört. Kein medizinischer Test.
 Please set your volume now so you can hear this tone clearly – on your phone or on your headphones. It should still feel comfortable, like quiet music.	Bitte stell jetzt deine Lautstärke so ein, dass du den Ton deutlich hören kannst – am Handy oder am Kopfhörer. Er sollte sich trotzdem angenehm anfühlen, wie leise Musik.
-Grey: typical at 40 (guide value)	Grau: typisch mit 40 (Richtwert)
 ~Left ear: from {} to {} you hear about {} dB less than in your best range.	Linkes Ohr: Von {1} bis {2} hörst du etwa {3} dB weniger als in deinem besten Bereich.
 ~Right ear: from {} to {} you hear about {} dB less than in your best range.	Rechtes Ohr: Von {1} bis {2} hörst du etwa {3} dB weniger als in deinem besten Bereich.
 Switch off your phone's own sound enhancements (for example Dolby Atmos) and sound modes in your headphones' app – they would change the beeps.	Schalte die Klangverbesserung deines Handys (zum Beispiel Dolby Atmos) und Klangmodi in der App deiner Kopfhörer aus – die würden die Pieptöne verändern.
@@ -623,3 +622,6 @@ Hearing correction	Hörkorrektur
 Gently lifts the tones you hear less – your own sound stays on top.	Hebt die Töne sanft an, die du weniger hörst – dein eigener Klang bleibt obenauf.
 Medium	Mittel
 Tip: start with Gentle and move to Medium after a few days – your ears need time to get used to it.	Tipp: Starte mit Sanft und geh nach ein paar Tagen auf Mittel – deine Ohren brauchen Zeit, sich daran zu gewöhnen.
+~Grey: typical at {} (guide value)	Grau: typisch mit {1} (Richtwert)
+Compare with age (optional):	Vergleich mit Alter (freiwillig):
+Tip: the hearing correction already balances your headphones – you usually don't need an extra AutoEq profile.	Tipp: Die Hörkorrektur gleicht deinen Kopfhörer schon mit aus – ein zusätzliches AutoEq-Profil brauchst du dann meist nicht.
