@@ -11,7 +11,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,6 +52,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -345,6 +345,13 @@ fun EqualizerCard(
                     )
                 }
             }
+            Text(
+                text = "Hold a knob briefly, then drag.",
+                fontSize = 11.sp,
+                color = palette.onVar,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }
@@ -365,6 +372,7 @@ private fun V7VerticalBandSlider(
     var lastTapTimeMs by remember { mutableLongStateOf(0L) }
 
     val currentOnGainChange by rememberUpdatedState(onGainChange)
+    val currentHaptic by rememberUpdatedState(androidx.compose.ui.platform.LocalHapticFeedback.current)
     val currentEnabled by rememberUpdatedState(enabled)
     val currentUserGain by rememberUpdatedState(userGainDb)
     val currentEffGain by rememberUpdatedState(effectiveGainDb)
@@ -419,10 +427,24 @@ private fun V7VerticalBandSlider(
                             currentOnGainChange(rounded)
                         }
 
-                        val first = awaitVerticalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
-                        if (first == null) {
-                            val tapped = currentEvent.changes.none { it.pressed || it.isConsumed }
-                            if (tapped) {
+                        // Hold to grab: a finger that moves right away is scrolling; one that rests
+                        // ~200 ms on the knob grabs it (with a haptic tick). Lifting early = tap.
+                        val slop = viewConfiguration.touchSlop
+                        val outcome = withTimeoutOrNull(HOLD_TO_GRAB_MS) {
+                            while (true) {
+                                val ev = awaitPointerEvent()
+                                val ch = ev.changes.firstOrNull { it.id == down.id }
+                                if (ch == null || !ch.pressed) return@withTimeoutOrNull GrabOutcome.TAP
+                                if (ch.isConsumed || (ch.position - down.position).getDistance() > slop) {
+                                    return@withTimeoutOrNull GrabOutcome.MOVED
+                                }
+                            }
+                            @Suppress("UNREACHABLE_CODE")
+                            GrabOutcome.MOVED
+                        }
+                        when (outcome) {
+                            GrabOutcome.MOVED -> return@awaitEachGesture // leave it to the scrolling list
+                            GrabOutcome.TAP -> {
                                 val now = System.currentTimeMillis()
                                 if (now - lastTapTimeMs <= 280L) {
                                     lastTapTimeMs = 0L
@@ -430,13 +452,14 @@ private fun V7VerticalBandSlider(
                                 } else {
                                     lastTapTimeMs = now
                                 }
+                                return@awaitEachGesture
                             }
-                            return@awaitEachGesture
+                            null -> Unit // held long enough: grabbed
                         }
+                        currentHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         isDragging = true
                         try {
-                            updateFromY(first.position.y)
-                            verticalDrag(first.id) { change ->
+                            verticalDrag(down.id) { change ->
                                 change.consume()
                                 updateFromY(change.position.y)
                             }
@@ -975,3 +998,7 @@ private fun FitWidthLabel(text: String, color: androidx.compose.ui.graphics.Colo
         )
     }
 }
+
+private const val HOLD_TO_GRAB_MS = 200L
+
+private enum class GrabOutcome { TAP, MOVED }
