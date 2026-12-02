@@ -1362,17 +1362,6 @@ class MasterEqEngine(
         } else {
             0.0
         }
-        // With the loudness leveler on, the whole curve gets its headroom: the leveler (last stage) is
-        // designed for input up to 0 dBFS and lifts the quieter parts back up anyway, so lowering the
-        // input by the curve's largest boost costs no loudness but keeps everything below full scale.
-        val levelerHeadroomTrim = if (params.levelerEnabled) {
-            var peak = 0.0
-            for (k in 0 until 31) peak = maxOf(peak, targetL31[k], targetR31[k])
-            -peak.coerceIn(0.0, 12.0)
-        } else {
-            0.0
-        }
-        val boostHeadroomTrim = minOf(hearingHeadroomTrim, levelerHeadroomTrim)
 
         val currentMode = requestedEngineMode.get()
         val bal = params.balanceDb.coerceIn(-6.0, 6.0)
@@ -1430,12 +1419,12 @@ class MasterEqEngine(
         }
 
         val leftInputGain = if (effectiveEnabled) {
-            (basePreamp + trimL + volmaxMakeup + legacyHeadroomTrim + boostHeadroomTrim).coerceIn(-15.0, 6.0).toFloat()
+            (basePreamp + trimL + volmaxMakeup + legacyHeadroomTrim + hearingHeadroomTrim).coerceIn(-15.0, 6.0).toFloat()
         } else {
             0.0f
         }
         val rightInputGain = if (effectiveEnabled) {
-            (basePreamp + trimR + volmaxMakeup + legacyHeadroomTrim + boostHeadroomTrim).coerceIn(-15.0, 6.0).toFloat()
+            (basePreamp + trimR + volmaxMakeup + legacyHeadroomTrim + hearingHeadroomTrim).coerceIn(-15.0, 6.0).toFloat()
         } else {
             0.0f
         }
