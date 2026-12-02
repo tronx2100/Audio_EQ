@@ -320,7 +320,7 @@ object ShizukuManager {
 
         val discoveredIds = LinkedHashSet<Int>()
         for (s in parsedMusicSessions) {
-            if (s.sessionId > 0) discoveredIds.add(s.sessionId)
+            if (s.sessionId > 0 && s.packageName != ctx?.packageName) discoveredIds.add(s.sessionId)
         }
 
         if (!musicOnly || discoveredIds.isEmpty()) {
@@ -378,7 +378,7 @@ object ShizukuManager {
                 val sessionRegex = Regex("""(?:sessionId|session)\s*[:=]\s*(\d+)""", RegexOption.IGNORE_CASE)
                 for (m in sessionRegex.findAll(activeBlockLines)) {
                     val sid = m.groupValues[1].toIntOrNull() ?: continue
-                    if (sid > 0 && sid != 1) {
+                    if (sid > 0 && sid != 1 && !com.audioeq.audio.OwnAudioSessions.contains(sid)) {
                         discoveredIds.add(sid)
                     }
                 }

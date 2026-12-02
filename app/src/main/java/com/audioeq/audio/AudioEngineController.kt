@@ -276,6 +276,8 @@ class AudioEngineController(
             } else if (merged.isEmpty()) {
                 merged.addAll(MusicAppTracker.getAllBroadcastSessionIds())
             }
+            // never process the app's own sounds (hearing test tones etc.)
+            merged.removeAll { OwnAudioSessions.contains(it) }
             masterEngine.syncDiscoveredSessions(merged)
             currentSampleRateHz = shizukuManager.readHardwareSampleRateHz()
             if (!systemEqResolved) {

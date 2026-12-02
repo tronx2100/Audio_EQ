@@ -236,6 +236,7 @@ private fun IntroStep(
         Hint("3. Just answer honestly: do you hear something? Take all the time you need.", palette.onSurface)
         Spacer(Modifier.height(4.dp))
         Hint("Tinnitus? The test beeps wobble a little and come in threes – that's how you can tell them apart from the ringing in your ear.")
+        Hint("Switch off your phone's own sound enhancements (for example Dolby Atmos) and sound modes in your headphones' app – they would change the beeps.")
         Hint("Takes about 4 minutes. Find a quiet place.")
     }
     if (needsHeadphones) {

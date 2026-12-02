@@ -56,6 +56,7 @@ class ToneLoopPlayer(private val random: Random = Random.Default) {
             .setBufferSizeInBytes(sampleRate / 5 * 2 * 4)
             .build()
         track = t
+        OwnAudioSessions.add(t.audioSessionId)
         running = true
         t.play()
         thread = Thread({
@@ -136,6 +137,7 @@ class ToneLoopPlayer(private val random: Random = Random.Default) {
         thread?.let { runCatching { it.join(500) } }
         thread = null
         t?.let {
+            OwnAudioSessions.remove(it.audioSessionId)
             runCatching { it.stop() }
             runCatching { it.release() }
         }
