@@ -80,4 +80,15 @@ class HearingCorrectionTest {
         val c = HearingCorrection.toHearingCurve(measured, HearingCorrection.LEVEL_MEDIUM, speakerRoute = true)!!
         assertEquals(c.leftEarBoostDb, c.rightEarBoostDb)
     }
+
+    @Test
+    fun `headroom makes room for most of the extra boost`() {
+        val without = DoubleArray(31) { if (it > 20) 8.0 else 0.0 }         // user curve: +8 dB highs
+        val with = DoubleArray(31) { if (it > 20) 13.0 else 0.0 }           // + hearing correction
+        val trim = HearingCorrection.headroomTrimDb(with, without, with, without)
+        assertEquals(-4.0, trim, 0.001)                                     // 80 % of the extra 5 dB
+        assertEquals(0.0, HearingCorrection.headroomTrimDb(without, without, without, without), 0.001)
+        val huge = DoubleArray(31) { 30.0 }
+        assertEquals(-HearingCorrection.MAX_HEADROOM_TRIM_DB, HearingCorrection.headroomTrimDb(huge, without, huge, without), 0.001)
+    }
 }
