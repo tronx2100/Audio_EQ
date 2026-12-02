@@ -75,10 +75,20 @@ class HearingProfileStoreTest {
     }
 
     @Test
+    fun `a small low dip and a big high loss get separate sentences`() {
+        val r = sample.copy(
+            leftThresholdsDb = listOf(-55f, -65f, -70f, -60f, -45f, -30f, -30f, -30f)
+        )
+        val lines = hearingSummary(r).filter { it.startsWith("Left ear") }
+        assertTrue(lines.any { it == "Left ear: at 250 Hz you hear about 15 dB less than in your best range." })
+        assertTrue(lines.any { it == "Left ear: from 3 kHz to 8 kHz you hear about 35 dB less than in your best range." })
+    }
+
+    @Test
     fun `summary explains the weak left high tones in plain words`() {
         // left: 6 kHz 20 dB, 8 kHz 25 dB worse; 250 Hz is 10 dB worse on both ears = normal, not mentioned
         val lines = hearingSummary(sample)
-        assertTrue(lines.any { it.startsWith("Left ear: at 6 kHz, 8 kHz you hear about") })
+        assertTrue(lines.any { it.startsWith("Left ear: from 6 kHz to 8 kHz you hear about") })
         assertTrue(lines.any { it == "Right ear: hears evenly across all tones." })
         assertTrue(lines.last().startsWith("Very reliable"))
     }

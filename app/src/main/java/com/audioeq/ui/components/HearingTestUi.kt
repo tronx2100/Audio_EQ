@@ -462,9 +462,20 @@ fun hearingSummary(r: HearingTestResult): List<String> {
         if (weak.isEmpty() && missing.isEmpty()) {
             lines += "$earName: hears evenly across all tones."
         } else if (weak.isNotEmpty()) {
-            val freqs = weak.joinToString(", ") { freqLabel(r.frequenciesHz[it]) }
-            val avg = ((weak.map { loss[it] }.average() / 5.0).roundToInt() * 5)
-            lines += "$earName: at $freqs you hear about $avg dB less than in your best range."
+            // one sentence per connected range, so a small low-tone dip is not averaged with a big
+            // high-tone loss
+            val ranges = ArrayList<MutableList<Int>>()
+            for (i in weak) {
+                if (ranges.isNotEmpty() && ranges.last().last() == i - 1) ranges.last() += i else ranges += mutableListOf(i)
+            }
+            for (range in ranges) {
+                val avg = ((range.map { loss[it] }.average() / 5.0).roundToInt() * 5)
+                lines += if (range.size == 1) {
+                    "$earName: at ${freqLabel(r.frequenciesHz[range.first()])} you hear about $avg dB less than in your best range."
+                } else {
+                    "$earName: from ${freqLabel(r.frequenciesHz[range.first()])} to ${freqLabel(r.frequenciesHz[range.last()])} you hear about $avg dB less than in your best range."
+                }
+            }
         }
     }
     val diff = r.leftThresholdsDb.average() - r.rightThresholdsDb.average()
