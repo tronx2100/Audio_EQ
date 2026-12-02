@@ -130,7 +130,7 @@ class MasterEqEngine(
     private val bassBoostSessions = ConcurrentHashMap<Int, BassBoost>()
     private val loudnessSessions = ConcurrentHashMap<Int, LoudnessEnhancer>()
     private val virtualizerSessions = ConcurrentHashMap<Int, Virtualizer>()
-    private val reverbSessions = ConcurrentHashMap<Int, AudioEffect>()
+    private val reverbSessions = ConcurrentHashMap<Int, android.media.audiofx.PresetReverb>()
     private val lastAppliedRoomKey = ConcurrentHashMap<Int, Int>()
     /** sessions where the insert reverb could not be created – not retried on every update */
     private val reverbUnavailable = ConcurrentHashMap.newKeySet<Int>()
@@ -2045,9 +2045,9 @@ class MasterEqEngine(
             }
         }
 
-        // "Room" reverb (subtle insert reverb), created lazily only while the control is above 0
-        val roomAmount = cfg.roomAmount.coerceIn(0f, 1f)
-        val wantRoom = roomAmount > 0.01f && effectiveEnabled
+        // "Room" reverb (insert preset reverb: small/medium/large room), created lazily only while on
+        val roomStep = RoomReverb.stepFor(cfg.roomAmount)
+        val wantRoom = roomStep != RoomReverb.OFF && effectiveEnabled
         if (wantRoom) {
             for (sid in dpSessions.keys + eqSessions.keys) {
                 if (!resolveSessionEnabled(sid) || reverbSessions.containsKey(sid) || sid in reverbUnavailable) continue
@@ -2058,10 +2058,10 @@ class MasterEqEngine(
         for ((sid, rv) in reverbSessions) {
             try {
                 val on = wantRoom && resolveSessionEnabled(sid)
-                val key = if (on) (roomAmount * 1000f).roundToInt() else -1
+                val key = if (on) roomStep else -1
                 if (lastAppliedRoomKey[sid] == key) continue
                 lastAppliedRoomKey[sid] = key
-                if (on) RoomReverb.apply(rv, RoomReverb.paramsFor(roomAmount))
+                if (on) RoomReverb.apply(rv, roomStep)
                 if (rv.enabled != on) rv.enabled = on
             } catch (_: Throwable) {
             }

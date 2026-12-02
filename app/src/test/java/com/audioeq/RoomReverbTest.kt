@@ -17,15 +17,14 @@ import org.robolectric.annotation.Config
 class RoomReverbTest {
 
     @Test
-    fun `room stays small and gets more present with the amount`() {
-        val low = RoomReverb.paramsFor(0.1f)
-        val high = RoomReverb.paramsFor(1f)
-        assertTrue(high.decayTimeMs > low.decayTimeMs)
-        assertTrue(high.reverbLevelMb > low.reverbLevelMb)
-        // even at 100 % a small warm room: short decay, wet signal well below the dry one
-        assertTrue(high.decayTimeMs <= 1200)
-        assertTrue(high.reverbLevelMb <= -1000)
-        assertTrue(high.roomHfLevelMb < 0)
+    fun `steps map to small medium large rooms and back`() {
+        assertEquals(RoomReverb.OFF, RoomReverb.stepFor(0f))
+        for (step in 1..3) assertEquals(step, RoomReverb.stepFor(RoomReverb.amountFor(step)))
+        assertEquals(android.media.audiofx.PresetReverb.PRESET_SMALLROOM, RoomReverb.presetFor(RoomReverb.SMALL))
+        assertEquals(android.media.audiofx.PresetReverb.PRESET_LARGEROOM, RoomReverb.presetFor(RoomReverb.LARGE))
+        // old slider values land on the nearest step
+        assertEquals(RoomReverb.SMALL, RoomReverb.stepFor(0.3f))
+        assertEquals(RoomReverb.LARGE, RoomReverb.stepFor(0.9f))
     }
 
     @Test

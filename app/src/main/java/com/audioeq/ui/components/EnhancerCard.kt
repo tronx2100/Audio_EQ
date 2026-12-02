@@ -447,28 +447,25 @@ fun EnhancerCard(
                 }
             }
 
-            // "Room": one subtle reverb control (idea tronx2100) – even 100 % is only a small warm room
-            val roomOn = config.roomAmount > 0.01f
+            // "Room": subtle reverb with three ready-made rooms (idea tronx2100) – never a hall
+            val roomStep = com.audioeq.audio.RoomReverb.stepFor(config.roomAmount)
+            val roomLabels = mapOf(1 to "Small", 2 to "Medium", 3 to "Large")
             EnhancerModuleContainer(
                 icon = Icons.Default.Waves,
                 title = "Room",
                 subtitle = "A touch of natural room – never a big hall",
-                badgeText = if (roomOn) "${(config.roomAmount * 100).roundToInt()}%" else "OFF",
-                checked = roomOn,
+                badgeText = roomLabels[roomStep] ?: "OFF",
+                checked = roomStep != 0,
                 enabled = enabled,
-                onCheckedChange = { on -> onRoomAmountChange(if (on) 0.3f else 0f) },
+                onCheckedChange = { on -> onRoomAmountChange(com.audioeq.audio.RoomReverb.amountFor(if (on) 1 else 0)) },
                 testTag = "enhancer_room_switch"
             ) {
-                AudioTrackSlider(
-                    label = "Room",
-                    valueText = "${(config.roomAmount * 100).roundToInt()}%",
-                    value = (config.roomAmount * 100f).coerceIn(0f, 100f),
-                    valueRange = 0f..100f,
-                    step = 1f,
+                V7SegmentedRow(
+                    options = listOf(1 to "Small", 2 to "Medium", 3 to "Large"),
+                    selectedValue = roomStep.coerceIn(1, 3),
                     enabled = enabled,
-                    onValueChange = { pct -> onRoomAmountChange(pct / 100f) },
-                    testTag = "enhancer_room_slider",
-                    valueColor = palette.onSurface
+                    onSelect = { step -> onRoomAmountChange(com.audioeq.audio.RoomReverb.amountFor(step)) },
+                    modifier = Modifier.testTag("enhancer_room_row")
                 )
             }
         }
