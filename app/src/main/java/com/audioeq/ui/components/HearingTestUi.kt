@@ -62,6 +62,16 @@ import kotlin.math.ceil
 import kotlin.math.ln
 import kotlin.math.roundToInt
 
+/**
+ * Typical shape of a 40-year-old's hearing (idea: tronx2100): approximate age-related threshold shift
+ * after ISO 7029 (median, men and women averaged, rounded), expressed relative to the best band like
+ * our own results. A guide value for the chart – not a norm comparison (our test is not calibrated).
+ */
+private val TYPICAL_AGE_40_RELATIVE_DB = mapOf(
+    250 to 0f, 500 to 0f, 1000 to 1f, 2000 to 2f, 3000 to 4f, 4000 to 5f, 6000 to 7f, 8000 to 8f
+)
+private val REFERENCE_COLOR = Color(0xFF9E9E9E)
+
 private val LEFT_EAR_COLOR = Color(0xFF2F6FED)
 private val RIGHT_EAR_COLOR = Color(0xFFE5484D)
 
@@ -328,6 +338,7 @@ private fun ResultStep(result: HearingTestResult, onDone: () -> Unit) {
         Text("✕ Left ear", color = LEFT_EAR_COLOR, fontWeight = FontWeight.SemiBold)
         Text("○ Right ear", color = RIGHT_EAR_COLOR, fontWeight = FontWeight.SemiBold)
     }
+    Text("Grey: typical at 40 (guide value)", color = REFERENCE_COLOR, fontWeight = FontWeight.SemiBold)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -383,6 +394,22 @@ fun Audiogram(result: HearingTestResult, modifier: Modifier = Modifier) {
             drawLine(gridColor.copy(alpha = 0.5f), Offset(x(hz), padT), Offset(x(hz), padT + h), strokeWidth = 1f)
             drawContext.canvas.nativeCanvas.drawText(freqShort(hz), x(hz), size.height - 4f, paint)
         }
+        // grey background: typical 40-year-old (guide value)
+        val ref = result.frequenciesHz.map { TYPICAL_AGE_40_RELATIVE_DB[it] ?: 0f }
+        val refPath = Path()
+        val area = Path()
+        area.moveTo(x(result.frequenciesHz.first()), y(0f))
+        ref.forEachIndexed { i, l ->
+            val px = x(result.frequenciesHz[i])
+            val py = y(l)
+            if (i == 0) refPath.moveTo(px, py) else refPath.lineTo(px, py)
+            area.lineTo(px, py)
+        }
+        area.lineTo(x(result.frequenciesHz.last()), y(0f))
+        area.close()
+        drawPath(area, REFERENCE_COLOR.copy(alpha = 0.18f))
+        drawPath(refPath, REFERENCE_COLOR.copy(alpha = 0.8f), style = Stroke(width = 3.dp.toPx()))
+
         fun curve(loss: List<Float>, color: Color, marker: (Offset) -> Unit) {
             val path = Path()
             loss.forEachIndexed { i, l ->
