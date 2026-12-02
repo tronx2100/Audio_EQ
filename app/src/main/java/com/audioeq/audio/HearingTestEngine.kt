@@ -52,52 +52,60 @@ data class HearingTestResult(
 /**
  * Yes/no hearing test with random order (idea: tronx2100).
  *
- * Instead of the full frequency × level matrix (≈224 questions) each ear/frequency pair runs its own
- * adaptive staircase (Hughson-Westlake style, 5 dB grid): heard → 10 dB softer, not heard → 5 dB louder.
- * After the first hit on the way up, one check 5 dB softer follows: not heard → threshold bracketed
- * (5 dB accuracy) – this saves about two questions per pair compared to waiting for a second ascending
- * hit, which is still accepted as well. All staircases are interleaved
- * at random and silent catch trials are mixed in, so the order cannot be predicted and guessing shows up
- * in the reliability score. No timing: the person can take as long as they like for every answer.
+ * Each ear/frequency pair is found by halving the remaining level range on a 5 dB grid: the tone is
+ * played in the middle of the range, "heard" means the threshold is at or below it, "not heard" means
+ * above. Already measured neighbours (other ear at the same frequency, else neighbouring frequencies)
+ * narrow the starting range to ±15 dB; if the answer falls outside, the range widens automatically.
+ * Three pairs run at the same time in random order, plus a silent catch trial every 7–12 questions
+ * for a reliability score, so the sequence cannot be predicted. About 55 questions for
+ * 8 frequencies × 2 ears (half of a classic staircase), no time pressure.
  */
 class HearingTestEngine(
     val frequenciesHz: List<Int> = DEFAULT_FREQUENCIES_HZ,
-    private val random: Random = Random.Default,
-    private val catchProbability: Float = 0.12f
+    private val random: Random = Random.Default
 ) {
     companion object {
         val DEFAULT_FREQUENCIES_HZ = listOf(250, 500, 1000, 2000, 3000, 4000, 6000, 8000)
-        const val START_DB = -40f
         const val MIN_DB = -100f
         /** Safety cap: never louder than this. */
         const val MAX_DB = -15f
-        const val STEP_DOWN_DB = 10f
-        const val STEP_UP_DB = 5f
-        const val MAX_TRIALS_PER_STAIRCASE = 16
+        const val STEP_DB = 5f
+        /** Range used when nothing is known yet (typical thresholds at half volume). */
+        const val DEFAULT_LOW_DB = -85f
+        const val DEFAULT_HIGH_DB = -35f
+        const val PREDICTION_SPAN_DB = 15f
+        const val EXPAND_DB = 20f
+        const val ACTIVE_PAIRS = 3
+        const val MAX_TRIALS_PER_PAIR = 14
+        /** a silent catch trial comes after a random 7–12 questions → always ~5 of them */
+        const val CATCH_GAP_MIN = 7
+        const val CATCH_GAP_MAX = 12
     }
 
-    private class Staircase(val ear: Ear, val freqIndex: Int) {
-        var level = START_DB
-        var lastAnswerHeard: Boolean? = null
-        val ascendingHits = HashMap<Float, Int>()
-        val heardLevels = ArrayList<Float>()
-        var notHeardAtMax = 0
-        var heardAtMin = 0
+    private class Pair(val ear: Ear, val freqIndex: Int) {
+        var started = false
+        var lo = DEFAULT_LOW_DB
+        var hi = DEFAULT_HIGH_DB
+        /** true once a tone at [hi] was heard */
+        var hiHeard = false
+        /** true once a tone at lo − 5 dB was not heard (or lo is the floor) */
+        var loConfirmed = false
+        var softestHeard: Float? = null
         var trials = 0
-        /** level of the first ascending hit, waiting for the "5 dB softer" check */
-        var confirmLevel: Float? = null
+        /** each further widening doubles the step (20, 40 dB …) so a wrong prediction is left quickly */
+        var expansions = 0
         var thresholdDb: Float? = null
         var notReached = false
         val finished get() = thresholdDb != null
     }
 
-    private val staircases = Ear.entries.flatMap { ear ->
-        frequenciesHz.indices.map { Staircase(ear, it) }
-    }
-    private var current: Staircase? = null
+    private val pairs = Ear.entries.flatMap { ear -> frequenciesHz.indices.map { Pair(ear, it) } }
+    private val active = ArrayList<Pair>()
+    private var current: Pair? = null
     private var currentTrial: HearingTrial? = null
-    private var lastKey: Staircase? = null
+    private var lastPair: Pair? = null
     private var lastWasCatch = false
+    private var nextCatchAt = random.nextInt(CATCH_GAP_MIN, CATCH_GAP_MAX + 1)
 
     var catchTrials = 0
         private set
@@ -106,105 +114,128 @@ class HearingTestEngine(
     var answered = 0
         private set
 
-    val isFinished: Boolean get() = staircases.all { it.finished }
+    val isFinished: Boolean get() = pairs.all { it.finished }
 
     /** 0..1, based on finished ear/frequency pairs. */
     val progress: Float
         get() {
-            val partial = staircases.sumOf { s ->
-                if (s.finished) 1.0 else (s.trials.toDouble() / 7.0).coerceAtMost(0.9)
-            }
-            return (partial / staircases.size).toFloat()
+            val partial = pairs.sumOf { p -> if (p.finished) 1.0 else (p.trials / 4.0).coerceAtMost(0.9) }
+            return (partial / pairs.size).toFloat()
         }
+
+    private fun grid(db: Float) = (kotlin.math.round(db / STEP_DB) * STEP_DB).coerceIn(MIN_DB, MAX_DB)
+
+    /** Threshold estimate from already finished pairs, or null if nothing useful is known yet. */
+    private fun prediction(p: Pair): Float? {
+        fun usable(o: Pair) = o.finished && !o.notReached
+        pairs.firstOrNull { it !== p && it.freqIndex == p.freqIndex && usable(it) }?.let { return it.thresholdDb }
+        val sameEar = pairs.filter { it.ear == p.ear && usable(it) && kotlin.math.abs(it.freqIndex - p.freqIndex) == 1 }
+        if (sameEar.isNotEmpty()) return sameEar.mapNotNull { it.thresholdDb }.average().toFloat()
+        val anyNeighbour = pairs.filter { usable(it) && kotlin.math.abs(it.freqIndex - p.freqIndex) == 1 }
+        if (anyNeighbour.isNotEmpty()) return anyNeighbour.mapNotNull { it.thresholdDb }.average().toFloat()
+        return null
+    }
+
+    private fun start(p: Pair) {
+        p.started = true
+        val pred = prediction(p)
+        if (pred != null) {
+            p.lo = grid(pred - PREDICTION_SPAN_DB)
+            p.hi = grid(pred + PREDICTION_SPAN_DB)
+        } else {
+            p.lo = DEFAULT_LOW_DB
+            p.hi = DEFAULT_HIGH_DB
+        }
+    }
+
+    private fun refillActive() {
+        active.removeAll { it.finished }
+        val waiting = pairs.filter { !it.started && !it.finished }.shuffled(random).toMutableList()
+        while (active.size < ACTIVE_PAIRS && waiting.isNotEmpty()) {
+            val p = waiting.removeAt(0)
+            start(p)
+            active += p
+        }
+    }
+
+    /** Level to play next for a pair: middle of the remaining range (the upper end while it is unconfirmed). */
+    private fun nextLevel(p: Pair): Float {
+        if (p.lo >= p.hi) return p.hi
+        val steps = ((p.hi - p.lo) / STEP_DB).toInt()
+        return grid(p.lo + (steps / 2) * STEP_DB)
+    }
 
     /** The question to ask now (stays the same until [answer] is called). */
     fun currentTrial(): HearingTrial? {
         currentTrial?.let { return it }
         if (isFinished) return null
-        val wantCatch = !lastWasCatch && answered > 0 && random.nextFloat() < catchProbability
-        val open = staircases.filter { !it.finished }
-        val candidates = if (open.size > 1) open.filter { it !== lastKey } else open
+        refillActive()
+        val wantCatch = !lastWasCatch && answered >= nextCatchAt
+        val candidates = if (active.size > 1) active.filter { it !== lastPair } else active.toList()
         val pick = candidates[random.nextInt(candidates.size)]
         current = pick
         val trial = HearingTrial(
             ear = pick.ear,
             frequencyHz = frequenciesHz[pick.freqIndex],
-            levelDb = if (wantCatch) null else pick.level
+            levelDb = if (wantCatch) null else nextLevel(pick)
         )
         currentTrial = trial
         return trial
     }
 
-
     fun answer(heard: Boolean) {
         val trial = currentTrial() ?: return
-        val s = current ?: return
+        val p = current ?: return
         answered++
         currentTrial = null
         if (trial.isCatch) {
+            nextCatchAt = answered + random.nextInt(CATCH_GAP_MIN, CATCH_GAP_MAX + 1)
             catchTrials++
             if (heard) catchFalseYes++
             lastWasCatch = true
             return
         }
         lastWasCatch = false
-        lastKey = s
-        s.trials++
-        val ascending = s.lastAnswerHeard == false
-        val pendingConfirm = s.confirmLevel
-        if (pendingConfirm != null) {
-            s.confirmLevel = null
-            s.lastAnswerHeard = heard
-            if (!heard) {
-                s.thresholdDb = pendingConfirm
-                return
-            }
-            // heard even 5 dB softer: keep descending from here
-            s.heardLevels += s.level
-            s.level = (s.level - STEP_DOWN_DB).coerceAtLeast(MIN_DB)
-            return
-        }
+        lastPair = p
+        p.trials++
+        val level = trial.levelDb!!
         if (heard) {
-            s.heardLevels += s.level
-            if (ascending) {
-                val hits = (s.ascendingHits[s.level] ?: 0) + 1
-                s.ascendingHits[s.level] = hits
-                if (hits >= 2) {
-                    s.thresholdDb = s.level
-                } else if (s.level - STEP_UP_DB >= MIN_DB) {
-                    s.confirmLevel = s.level
-                    s.lastAnswerHeard = true
-                    s.level -= STEP_UP_DB
-                    return
-                }
+            p.hi = level
+            p.hiHeard = true
+            p.softestHeard = minOf(p.softestHeard ?: level, level)
+            if (level <= MIN_DB) {
+                p.lo = MIN_DB
+                p.loConfirmed = true
+            } else if (level <= p.lo && !p.loConfirmed) {
+                // heard even at the bottom of the range: the threshold is lower than expected
+                p.lo = grid(level - EXPAND_DB * (1 shl p.expansions))
+                p.expansions++
             }
-            if (s.level <= MIN_DB) {
-                s.heardAtMin++
-                if (s.heardAtMin >= 2) s.thresholdDb = MIN_DB
-            }
-            s.level = (s.level - STEP_DOWN_DB).coerceAtLeast(MIN_DB)
         } else {
-            if (s.level >= MAX_DB) {
-                s.notHeardAtMax++
-                if (s.notHeardAtMax >= 2) {
-                    s.thresholdDb = MAX_DB
-                    s.notReached = true
-                }
+            p.lo = level + STEP_DB
+            p.loConfirmed = true
+            if (level >= MAX_DB) {
+                p.thresholdDb = MAX_DB
+                p.notReached = true
+            } else if (level >= p.hi && !p.hiHeard) {
+                // not heard even at the top of the range: the threshold is higher than expected
+                p.hi = grid(level + EXPAND_DB * (1 shl p.expansions))
+                p.expansions++
             }
-            s.level = (s.level + STEP_UP_DB).coerceAtMost(MAX_DB)
         }
-        s.lastAnswerHeard = heard
-        if (!s.finished && s.trials >= MAX_TRIALS_PER_STAIRCASE) {
-            // fallback: softest level that was heard at all, otherwise "not reached"
-            val softest = s.heardLevels.minOrNull()
-            s.thresholdDb = softest ?: MAX_DB
-            s.notReached = softest == null
+        if (!p.finished && p.lo >= p.hi && p.hiHeard && p.loConfirmed) {
+            p.thresholdDb = p.hi
         }
+        if (!p.finished && p.trials >= MAX_TRIALS_PER_PAIR) {
+            p.thresholdDb = p.softestHeard ?: MAX_DB
+            p.notReached = p.softestHeard == null
+        }
+        if (p.finished) refillActive()
     }
 
     fun result(): HearingTestResult? {
         if (!isFinished) return null
-        fun list(ear: Ear) = staircases.filter { it.ear == ear }.sortedBy { it.freqIndex }
+        fun list(ear: Ear) = pairs.filter { it.ear == ear }.sortedBy { it.freqIndex }
         return HearingTestResult(
             frequenciesHz = frequenciesHz,
             leftThresholdsDb = list(Ear.LEFT).map { it.thresholdDb!! },

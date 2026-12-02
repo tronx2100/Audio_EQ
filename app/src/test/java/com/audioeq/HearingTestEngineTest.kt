@@ -53,11 +53,20 @@ class HearingTestEngineTest {
     }
 
     @Test
-    fun `needs far fewer questions than the full matrix`() {
-        for (seed in 1..20) {
-            val (_, questions) = runListener(seed, left, right)
-            assertTrue("seed $seed needed $questions questions", questions in 60..160)
-        }
+    fun `needs about half the questions of a classic staircase`() {
+        val counts = (1..50).map { seed -> runListener(seed, left, right).second }
+        assertTrue("average ${counts.average()}", counts.average() <= 58.0)
+        assertTrue("max ${counts.maxOrNull()}", counts.maxOrNull()!! <= 70)
+    }
+
+    @Test
+    fun `finds thresholds also far away from the typical range`() {
+        // very good and very poor hearing must widen the range automatically
+        val good = List(8) { -95f }
+        val poor = List(8) { -25f }
+        val (r, _) = runListener(4, good, poor)
+        r.leftThresholdsDb.forEach { assertTrue("good $it", abs(it - -95f) <= 5f) }
+        r.rightThresholdsDb.forEach { assertTrue("poor $it", abs(it - -25f) <= 5f) }
     }
 
     @Test

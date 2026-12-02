@@ -98,7 +98,7 @@ fun HearingProfileCard(
             }
             if (profile == null) {
                 Text(
-                    text = "Test each ear with your headphones (about 8 min).",
+                    text = "Test each ear with your headphones (about 4 min).",
                     fontSize = 13.sp,
                     color = palette.onVar
                 )
@@ -233,7 +233,7 @@ private fun IntroStep(
         Hint("3. You'll hear soft beeps – and sometimes nothing at all.", palette.onSurface)
         Hint("4. Just answer honestly: do you hear something? Take all the time you need.", palette.onSurface)
         Spacer(Modifier.height(4.dp))
-        Hint("Takes about 8 minutes. Find a quiet place.")
+        Hint("Takes about 4 minutes. Find a quiet place.")
     }
     if (needsHeadphones) {
         Hint("Please connect headphones – the test checks each ear on its own.", MaterialErrorColor())
