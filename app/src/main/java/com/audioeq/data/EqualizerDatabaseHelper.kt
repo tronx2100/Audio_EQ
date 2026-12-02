@@ -154,6 +154,14 @@ class EqualizerDatabaseHelper(context: Context) :
         )
     }
 
+    /**
+     * Schema changes are additive only (new tables/columns with defaults), so an older app version can
+     * keep using a newer database instead of crashing (e.g. after trying a test build).
+     */
+    override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        // nothing to do: unknown extra columns/tables are simply ignored
+    }
+
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 3) {
             db.execSQL("DROP TABLE IF EXISTS route_profiles")
