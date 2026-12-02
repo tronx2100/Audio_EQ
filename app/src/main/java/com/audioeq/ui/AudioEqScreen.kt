@@ -281,6 +281,7 @@ fun AudioEqScreen(
         HearingTestDialog(
             state = hearingTestState,
             activeRoute = uiState.activeRoute,
+            onStartVolumeSetup = viewModel.hearingTest::startVolumeSetup,
             onStartSideCheck = viewModel.hearingTest::startSideCheck,
             onAnswerSide = viewModel.hearingTest::answerSide,
             onRetrySide = viewModel.hearingTest::startSideCheck,

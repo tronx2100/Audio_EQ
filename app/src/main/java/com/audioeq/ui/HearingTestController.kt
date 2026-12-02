@@ -23,9 +23,7 @@ data class HearingTestUiState(
     val currentVolume: Int = 0,
     val result: HearingTestResult? = null
 ) {
-    enum class Phase { CLOSED, INTRO, SIDE_CHECK, SIDE_WRONG, TESTING, VOLUME_CHANGED, RESULT }
-
-    val volumeTooHigh: Boolean get() = currentVolume > maxVolume * 0.7f
+    enum class Phase { CLOSED, INTRO, SET_VOLUME, SIDE_CHECK, SIDE_WRONG, TESTING, VOLUME_CHANGED, RESULT }
 }
 
 /**
@@ -61,11 +59,22 @@ class HearingTestController(
         _state.value = _state.value.copy(currentVolume = volume(), maxVolume = maxVolume())
     }
 
-    /** Step 1: is the headset worn the right way round? Plays a clearly audible tone on the left. */
+    /**
+     * Step 1: set the volume on the phone or the headset so the reference beep is clear but comfortable.
+     * (Works with Bluetooth headsets that have their own volume – no "set it to half" needed.)
+     */
+    fun startVolumeSetup() {
+        engineController.setHearingTestBypass(true)
+        _state.value = _state.value.copy(phase = HearingTestUiState.Phase.SET_VOLUME)
+        // steady, clearly audible 1 kHz tone (idea: tronx2100) – changes are heard right away
+        player.play(HearingTrial(Ear.LEFT, 1000, HearingTestEngine.REFERENCE_DB), bothEars = true, continuous = true)
+    }
+
+    /** Step 2: is the headset worn the right way round? Plays the reference beep on the left only. */
     fun startSideCheck() {
         engineController.setHearingTestBypass(true)
         _state.value = _state.value.copy(phase = HearingTestUiState.Phase.SIDE_CHECK)
-        player.play(HearingTrial(Ear.LEFT, 1000, -30f))
+        player.play(HearingTrial(Ear.LEFT, 1000, HearingTestEngine.REFERENCE_DB))
     }
 
     fun answerSide(heardOnLeft: Boolean) {

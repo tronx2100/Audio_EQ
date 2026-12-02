@@ -67,8 +67,13 @@ class HearingTestEngine(
     companion object {
         val DEFAULT_FREQUENCIES_HZ = listOf(250, 500, 1000, 2000, 3000, 4000, 6000, 8000)
         const val MIN_DB = -100f
-        /** Safety cap: never louder than this. */
-        const val MAX_DB = -15f
+        /** Safety cap: never louder than this (≈20 dB above the "clear but comfortable" reference). */
+        const val MAX_DB = -10f
+        /** Reference tone level used to set the volume before the test. */
+        const val REFERENCE_DB = -30f
+        /** A point this far away from its neighbours is asked again once (e.g. tinnitus mistaken for a beep). */
+        const val OUTLIER_DB = 25f
+        const val OUTLIER_EDGE_DB = 30f
         const val STEP_DB = 5f
         /** Range used when nothing is known yet (typical thresholds at half volume). */
         const val DEFAULT_LOW_DB = -85f
@@ -94,6 +99,8 @@ class HearingTestEngine(
         var trials = 0
         /** each further widening doubles the step (20, 40 dB …) so a wrong prediction is left quickly */
         var expansions = 0
+        /** asked again once because it did not fit its neighbours; starts without prediction */
+        var retested = false
         var thresholdDb: Float? = null
         var notReached = false
         val finished get() = thresholdDb != null
@@ -138,7 +145,7 @@ class HearingTestEngine(
 
     private fun start(p: Pair) {
         p.started = true
-        val pred = prediction(p)
+        val pred = if (p.retested) null else prediction(p)
         if (pred != null) {
             p.lo = grid(pred - PREDICTION_SPAN_DB)
             p.hi = grid(pred + PREDICTION_SPAN_DB)
@@ -230,7 +237,38 @@ class HearingTestEngine(
             p.thresholdDb = p.softestHeard ?: MAX_DB
             p.notReached = p.softestHeard == null
         }
-        if (p.finished) refillActive()
+        if (p.finished) {
+            if (isFinished) scheduleRetests()
+            refillActive()
+        }
+    }
+
+    /**
+     * Single answers can be wrong – with tinnitus a ringing may be taken for a beep. A point that is far
+     * better or worse than its neighbours is therefore asked again once, from scratch.
+     */
+    private fun scheduleRetests() {
+        for (ear in Ear.entries) {
+            val list = pairs.filter { it.ear == ear }.sortedBy { it.freqIndex }
+            val t = list.map { it.thresholdDb ?: return }
+            list.forEachIndexed { i, p ->
+                if (p.retested) return@forEachIndexed
+                val neighbours = listOfNotNull(t.getOrNull(i - 1), t.getOrNull(i + 1))
+                val limit = if (neighbours.size == 1) OUTLIER_EDGE_DB else OUTLIER_DB
+                val deviation = kotlin.math.abs(t[i] - neighbours.average().toFloat())
+                if (deviation > limit) {
+                    p.retested = true
+                    p.started = false
+                    p.thresholdDb = null
+                    p.notReached = false
+                    p.trials = 0
+                    p.expansions = 0
+                    p.hiHeard = false
+                    p.loConfirmed = false
+                    p.softestHeard = null
+                }
+            }
+        }
     }
 
     fun result(): HearingTestResult? {

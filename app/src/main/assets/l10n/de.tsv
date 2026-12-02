@@ -572,12 +572,8 @@ Hearing test	Hörtest
 Your hearing profile	Dein Hörprofil
 Close	Schließen
 1. Put on your headphones.	1. Setz deine Kopfhörer auf.
-2. Set the volume to about half.	2. Stell die Lautstärke auf etwa die Hälfte.
-3. You'll hear soft beeps – and sometimes nothing at all.	3. Du hörst leise Pieptöne – und manchmal gar nichts.
-4. Just answer honestly: do you hear something? Take all the time you need.	4. Sag einfach ehrlich: Hörst du etwas? Du hast alle Zeit der Welt.
 Takes about 4 minutes. Find a quiet place.	Dauert etwa 4 Minuten. Such dir einen ruhigen Ort.
 Please connect headphones – the test checks each ear on its own.	Bitte schließ Kopfhörer an – der Test prüft jedes Ohr einzeln.
-The volume is quite high – please turn it down to about half.	Die Lautstärke ist ziemlich hoch – bitte stell sie auf etwa die Hälfte.
 Let's go	Los geht's
 Not a medical test. The result shows how your ears hear compared with each other – with these headphones.	Kein medizinischer Test. Das Ergebnis zeigt, wie deine Ohren im Vergleich hören – mit diesen Kopfhörern.
 Where do you hear the beep?	Wo hörst du den Piepton?
@@ -599,7 +595,6 @@ Please set it back to how it was at the start, then continue.	Bitte stell sie wi
 Continue	Weiter
 ✕ Left ear	✕ Linkes Ohr
 ○ Right ear	○ Rechtes Ohr
-Higher is better. 0 = your best hearing range. Not a medical test.	Weiter oben ist besser. 0 = dein bester Hörbereich. Kein medizinischer Test.
 Done	Fertig
 Left ear: hears evenly across all tones.	Linkes Ohr: hört alle Töne gleichmäßig.
 Right ear: hears evenly across all tones.	Rechtes Ohr: hört alle Töne gleichmäßig.
@@ -610,3 +605,13 @@ Right ear: hears evenly across all tones.	Rechtes Ohr: hört alle Töne gleichm�
 Very reliable: you never said yes when there was no beep.	Sehr zuverlässig: Du hast nie „Ja“ gesagt, wenn kein Ton da war.
 ~Reliable: {} of {} silent checks were answered with yes.	Zuverlässig: {1} von {2} stillen Prüfungen hast du mit „Ja“ beantwortet.
 ~Not very reliable: {} of {} silent checks were answered with yes – better repeat the test.	Wenig zuverlässig: {1} von {2} stillen Prüfungen hast du mit „Ja“ beantwortet – mach den Test lieber nochmal.
+2. You'll hear short beeps: beep-beep-beep – and sometimes nothing at all.	2. Du hörst kurze Pieptöne: piep-piep-piep – und manchmal gar nichts.
+3. Just answer honestly: do you hear something? Take all the time you need.	3. Sag einfach ehrlich: Hörst du etwas? Du hast alle Zeit der Welt.
+Tinnitus? The test beeps wobble a little and come in threes – that's how you can tell them apart from the ringing in your ear.	Tinnitus? Die Testtöne wackeln leicht und kommen immer zu dritt – so kannst du sie vom Pfeifen im Ohr unterscheiden.
+Set the volume	Lautstärke einstellen
+That's good	Passt so
+Please don't change the volume during the test.	Bitte verändere die Lautstärke während des Tests nicht.
+~Left ear: at {} you did not hear the beep even at the loudest step.	Linkes Ohr: Bei {1} hast du den Ton auch bei der lautesten Stufe nicht gehört.
+~Right ear: at {} you did not hear the beep even at the loudest step.	Rechtes Ohr: Bei {1} hast du den Ton auch bei der lautesten Stufe nicht gehört.
+Higher is better. 0 = your best hearing range. Arrow down = not heard even at the loudest step. Not a medical test.	Weiter oben ist besser. 0 = dein bester Hörbereich. Pfeil nach unten = auch bei der lautesten Stufe nicht gehört. Kein medizinischer Test.
+Please set your volume now so you can hear this tone clearly – on your phone or on your headphones. It should still feel comfortable, like quiet music.	Bitte stell jetzt deine Lautstärke so ein, dass du den Ton deutlich hören kannst – am Handy oder am Kopfhörer. Er sollte sich trotzdem angenehm anfühlen, wie leise Musik.

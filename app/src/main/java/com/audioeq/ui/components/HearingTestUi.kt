@@ -136,6 +136,7 @@ fun HearingProfileCard(
 fun HearingTestDialog(
     state: HearingTestUiState,
     activeRoute: OutputRoute,
+    onStartVolumeSetup: () -> Unit,
     onStartSideCheck: () -> Unit,
     onAnswerSide: (Boolean) -> Unit,
     onRetrySide: () -> Unit,
@@ -171,7 +172,8 @@ fun HearingTestDialog(
                     }
                 }
                 when (state.phase) {
-                    Phase.INTRO -> IntroStep(state, activeRoute, onStartSideCheck, onRefreshVolume)
+                    Phase.INTRO -> IntroStep(activeRoute, onStartVolumeSetup)
+                    Phase.SET_VOLUME -> SetVolumeStep(onStartSideCheck)
                     Phase.SIDE_CHECK -> SideCheckStep(onAnswerSide)
                     Phase.SIDE_WRONG -> SideWrongStep(onRetrySide)
                     Phase.TESTING -> QuestionStep(state, onAnswer)
@@ -213,36 +215,25 @@ private fun Hint(text: String, color: Color = Color.Unspecified) {
 
 @Composable
 private fun IntroStep(
-    state: HearingTestUiState,
     activeRoute: OutputRoute,
-    onStart: () -> Unit,
-    onRefreshVolume: () -> Unit
+    onStart: () -> Unit
 ) {
     val palette = LocalMonetPalette.current
-    // keep the volume hint up to date while the intro is shown
-    LaunchedEffect(Unit) {
-        while (true) {
-            onRefreshVolume()
-            delay(700)
-        }
-    }
     val needsHeadphones = activeRoute == OutputRoute.SPEAKER
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Hint("1. Put on your headphones.", palette.onSurface)
-        Hint("2. Set the volume to about half.", palette.onSurface)
-        Hint("3. You'll hear soft beeps – and sometimes nothing at all.", palette.onSurface)
-        Hint("4. Just answer honestly: do you hear something? Take all the time you need.", palette.onSurface)
+        Hint("2. You'll hear short beeps: beep-beep-beep – and sometimes nothing at all.", palette.onSurface)
+        Hint("3. Just answer honestly: do you hear something? Take all the time you need.", palette.onSurface)
         Spacer(Modifier.height(4.dp))
+        Hint("Tinnitus? The test beeps wobble a little and come in threes – that's how you can tell them apart from the ringing in your ear.")
         Hint("Takes about 4 minutes. Find a quiet place.")
     }
     if (needsHeadphones) {
         Hint("Please connect headphones – the test checks each ear on its own.", MaterialErrorColor())
-    } else if (state.volumeTooHigh) {
-        Hint("The volume is quite high – please turn it down to about half.", MaterialErrorColor())
     }
     Button(
         onClick = onStart,
-        enabled = !needsHeadphones && !state.volumeTooHigh,
+        enabled = !needsHeadphones,
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("hearing_test_go_button")
     ) { Text("Let's go", fontSize = 18.sp) }
     Hint("Not a medical test. The result shows how your ears hear compared with each other – with these headphones.")
@@ -268,6 +259,17 @@ private fun AnswerButtons(
             modifier = Modifier.weight(1f).height(72.dp).testTag("hearing_no_button")
         ) { Text(noText, fontSize = 20.sp) }
     }
+}
+
+@Composable
+private fun SetVolumeStep(onDone: () -> Unit) {
+    Spacer(Modifier.height(24.dp))
+    BigText("Set the volume")
+    Hint("Please set your volume now so you can hear this tone clearly – on your phone or on your headphones. It should still feel comfortable, like quiet music.")
+    Button(onClick = onDone, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("hearing_volume_ok_button")) {
+        Text("That's good")
+    }
+    Hint("Please don't change the volume during the test.")
 }
 
 @Composable
@@ -335,7 +337,7 @@ private fun ResultStep(result: HearingTestResult, onDone: () -> Unit) {
     ) {
         hearingSummary(result).forEach { Hint(it, palette.onSurface) }
     }
-    Hint("Higher is better. 0 = your best hearing range. Not a medical test.")
+    Hint("Higher is better. 0 = your best hearing range. Arrow down = not heard even at the loudest step. Not a medical test.")
     Button(onClick = onDone, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Done") }
 }
 
@@ -355,7 +357,7 @@ fun Audiogram(result: HearingTestResult, modifier: Modifier = Modifier) {
     val maxLoss = maxOf(30f, ceil(((lossL + lossR).maxOrNull() ?: 0f) / 10f) * 10f)
     Canvas(modifier = modifier) {
         val padL = 34.dp.toPx()
-        val padB = 20.dp.toPx()
+        val padB = 34.dp.toPx()
         val padT = 6.dp.toPx()
         val padR = 10.dp.toPx()
         val w = size.width - padL - padR
@@ -398,6 +400,19 @@ fun Audiogram(result: HearingTestResult, modifier: Modifier = Modifier) {
         curve(lossR, RIGHT_EAR_COLOR) { p ->
             drawCircle(RIGHT_EAR_COLOR, radius = m, center = p, style = Stroke(width = 2.5.dp.toPx()))
         }
+        // "not heard even at the loudest step": small arrow down = at least this much
+        fun arrows(notReached: List<Boolean>, loss: List<Float>, color: Color, dx: Float) {
+            notReached.forEachIndexed { i, nr ->
+                if (!nr) return@forEachIndexed
+                val p = Offset(x(result.frequenciesHz[i]) + dx, y(loss[i]))
+                val tip = Offset(p.x, p.y + 3.2f * m)
+                drawLine(color, Offset(p.x, p.y + 1.3f * m), tip, strokeWidth = 2.dp.toPx())
+                drawLine(color, tip, Offset(tip.x - 0.8f * m, tip.y - 0.8f * m), strokeWidth = 2.dp.toPx())
+                drawLine(color, tip, Offset(tip.x + 0.8f * m, tip.y - 0.8f * m), strokeWidth = 2.dp.toPx())
+            }
+        }
+        arrows(result.leftNotReached, lossL, LEFT_EAR_COLOR, -m)
+        arrows(result.rightNotReached, lossR, RIGHT_EAR_COLOR, m)
     }
 }
 
@@ -408,12 +423,18 @@ fun hearingSummary(r: HearingTestResult): List<String> {
     val lines = ArrayList<String>()
     for (ear in Ear.entries) {
         val loss = r.relativeLossDb(ear)
+        val notReached = if (ear == Ear.LEFT) r.leftNotReached else r.rightNotReached
         // up to ~10 dB is normal variation (and low tones get masked by room noise): only mention 15 dB+
-        val weak = loss.indices.filter { loss[it] >= 15f }
+        val weak = loss.indices.filter { loss[it] >= 15f && !notReached[it] }
+        val missing = loss.indices.filter { notReached[it] }
         val earName = if (ear == Ear.LEFT) "Left ear" else "Right ear"
-        if (weak.isEmpty()) {
+        if (missing.isNotEmpty()) {
+            val freqs = missing.joinToString(", ") { freqLabel(r.frequenciesHz[it]) }
+            lines += "$earName: at $freqs you did not hear the beep even at the loudest step."
+        }
+        if (weak.isEmpty() && missing.isEmpty()) {
             lines += "$earName: hears evenly across all tones."
-        } else {
+        } else if (weak.isNotEmpty()) {
             val freqs = weak.joinToString(", ") { freqLabel(r.frequenciesHz[it]) }
             val avg = ((weak.map { loss[it] }.average() / 5.0).roundToInt() * 5)
             lines += "$earName: at $freqs you hear about $avg dB less than in your best range."

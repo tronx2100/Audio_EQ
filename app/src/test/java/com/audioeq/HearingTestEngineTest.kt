@@ -63,10 +63,34 @@ class HearingTestEngineTest {
     fun `finds thresholds also far away from the typical range`() {
         // very good and very poor hearing must widen the range automatically
         val good = List(8) { -95f }
-        val poor = List(8) { -25f }
+        val poor = List(8) { -20f }
         val (r, _) = runListener(4, good, poor)
         r.leftThresholdsDb.forEach { assertTrue("good $it", abs(it - -95f) <= 5f) }
-        r.rightThresholdsDb.forEach { assertTrue("poor $it", abs(it - -25f) <= 5f) }
+        r.rightThresholdsDb.forEach { assertTrue("poor $it", abs(it - -20f) <= 5f) }
+    }
+
+    @Test
+    fun `a phantom yes caused by tinnitus is caught by the re-check`() {
+        // right ear cannot hear 6 or 8 kHz, but the ringing makes the listener say "yes" the first
+        // two times at 8 kHz – the point looks far better than 6 kHz and is asked again
+        val trueRight = listOf(-63f, -69f, -71f, -71f, -60f, -40f, -12f, -12f)
+        val engine = HearingTestEngine(random = Random(21))
+        var phantom = 2
+        var n = 0
+        while (!engine.isFinished && n < 1000) {
+            val t = engine.currentTrial()!!
+            val idx = engine.frequenciesHz.indexOf(t.frequencyHz)
+            val heard = when {
+                t.isCatch -> false
+                t.ear == Ear.RIGHT && t.frequencyHz == 8000 && phantom > 0 -> { phantom--; true }
+                t.ear == Ear.LEFT -> t.levelDb!! >= left[idx]
+                else -> t.levelDb!! >= trueRight[idx]
+            }
+            engine.answer(heard)
+            n++
+        }
+        val r = engine.result()!!
+        assertTrue("8 kHz right ${r.rightThresholdsDb.last()}", abs(r.rightThresholdsDb.last() - -12f) <= 5f)
     }
 
     @Test
