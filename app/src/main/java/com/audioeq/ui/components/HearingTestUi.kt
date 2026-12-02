@@ -78,6 +78,8 @@ fun HearingProfileCard(
     onSetCorrectionLevel: (Int) -> Unit = {},
     referenceAge: Int = com.audioeq.audio.AgeReference.DEFAULT_AGE,
     autoEqActive: Boolean = false,
+    targetCurve: Int = 0,
+    onSetTargetCurve: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val palette = LocalMonetPalette.current
@@ -128,7 +130,7 @@ fun HearingProfileCard(
                     color = palette.onSurface
                 )
                 Text(
-                    text = "Gently lifts the tones you hear less – your own sound stays on top.",
+                    text = "Balances what you hear less: the tones you miss come forward – the volume stays the same.",
                     fontSize = 12.sp,
                     color = palette.onVar
                 )
@@ -162,6 +164,25 @@ fun HearingProfileCard(
                     ) { Text("Test again", maxLines = 1) }
                 }
             }
+            Text(
+                text = "Sound target",
+                fontFamily = SpaceGroteskFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 15.sp,
+                color = palette.onSurface
+            )
+            Text(
+                text = "Ears don't like it perfectly flat. Natural is what most people like best.",
+                fontSize = 12.sp,
+                color = palette.onVar
+            )
+            V7SegmentedRow(
+                options = listOf(0 to "Neutral", 1 to "Natural", 2 to "Warm", 3 to "Clarity"),
+                selectedValue = targetCurve.coerceIn(0, 3),
+                enabled = masterEnabled,
+                onSelect = onSetTargetCurve,
+                modifier = Modifier.testTag("sound_target_row")
+            )
         }
     }
 }

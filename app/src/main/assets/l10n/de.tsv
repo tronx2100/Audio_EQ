@@ -619,7 +619,6 @@ Please set your volume now so you can hear this tone clearly – on your phone o
 ~Right ear: from {} to {} you hear about {} dB less than in your best range.	Rechtes Ohr: Von {1} bis {2} hörst du etwa {3} dB weniger als in deinem besten Bereich.
 Switch off your phone's own sound enhancements (for example Dolby Atmos) and sound modes in your headphones' app – they would change the beeps.	Schalte die Klangverbesserung deines Handys (zum Beispiel Dolby Atmos) und Klangmodi in der App deiner Kopfhörer aus – die würden die Pieptöne verändern.
 Hearing correction	Hörkorrektur
-Gently lifts the tones you hear less – your own sound stays on top.	Hebt die Töne sanft an, die du weniger hörst – dein eigener Klang bleibt obenauf.
 Medium	Mittel
 Tip: start with Gentle and move to Medium after a few days – your ears need time to get used to it.	Tipp: Starte mit Sanft und geh nach ein paar Tagen auf Mittel – deine Ohren brauchen Zeit, sich daran zu gewöhnen.
 ~Grey: typical at {} (guide value)	Grau: typisch mit {1} (Richtwert)
@@ -627,3 +626,8 @@ Compare with age (optional):	Vergleich mit Alter (freiwillig):
 Tip: the hearing correction already balances your headphones – you usually don't need an extra AutoEq profile.	Tipp: Die Hörkorrektur gleicht deinen Kopfhörer schon mit aus – ein zusätzliches AutoEq-Profil brauchst du dann meist nicht.
 Hold a knob briefly, then drag.	Regler kurz halten, dann ziehen.
 Saves your whole sound: EQ, audio profile, effects, subwoofer and tone. Enter a new name, or long-press one of your presets to overwrite it.	Speichert deinen kompletten Klang: EQ, Audioprofil, Effekte, Subwoofer und Klang. Gib einen neuen Namen ein oder halte eines deiner Presets gedrückt, um es zu überschreiben.
+Balances what you hear less: the tones you miss come forward – the volume stays the same.	Gleicht aus, was du weniger hörst: Die Töne, die dir fehlen, kommen nach vorne – die Lautstärke bleibt gleich.
+Sound target	Klangziel
+Ears don't like it perfectly flat. Natural is what most people like best.	Ohren mögen es nicht ganz flach. Natürlich mögen die meisten am liebsten.
+Natural	Natürlich
+Clarity	Klar

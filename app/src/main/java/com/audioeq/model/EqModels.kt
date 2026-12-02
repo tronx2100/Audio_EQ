@@ -254,6 +254,8 @@ data class RouteMemoryProfile(
     val levelerEnabled: Boolean = false,
     val levelerStrength: Int = 2,
     val levelerBoostDb: Float = 6f,
+    /** sound target: 0 neutral, 1 natural, 2 warm, 3 clear (see TargetCurves) */
+    val targetCurve: Int = 0,
     val midSideWidth: Float = 1.0f,
     val vocalPresenceBoost: Float = 0.0f,
     val headphoneProfileId: String = "none",

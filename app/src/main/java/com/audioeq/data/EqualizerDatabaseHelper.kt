@@ -19,7 +19,7 @@ class EqualizerDatabaseHelper(context: Context) :
 
     companion object {
         const val DATABASE_NAME = "audio_eq_studio.db"
-        const val DATABASE_VERSION = 17
+        const val DATABASE_VERSION = 18
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -57,6 +57,7 @@ class EqualizerDatabaseHelper(context: Context) :
                 leveler_enabled INTEGER NOT NULL DEFAULT 0,
                 leveler_strength INTEGER NOT NULL DEFAULT 2,
                 leveler_boost_db REAL NOT NULL DEFAULT 6.0,
+                target_curve INTEGER NOT NULL DEFAULT 0,
                 mid_side_width REAL NOT NULL DEFAULT 1.0,
                 vocal_presence_boost REAL NOT NULL DEFAULT 0.0,
                 headphone_profile_id TEXT NOT NULL DEFAULT 'none',
@@ -211,6 +212,9 @@ class EqualizerDatabaseHelper(context: Context) :
         }
         if (oldVersion < 15) {
             createHearingProfilesTable(db)
+        }
+        if (oldVersion < 18) {
+            addColumnIfMissing(db, "route_profiles", "target_curve", "INTEGER NOT NULL DEFAULT 0")
         }
         if (oldVersion < 17) {
             addColumnIfMissing(db, "presets", "sound_json", "TEXT")
@@ -637,7 +641,7 @@ class EqualizerDatabaseHelper(context: Context) :
                    sub_bass_hp_hz, iso226_enabled, mid_side_width, vocal_presence_boost,
                    headphone_profile_id, headphone_strength, headphone_full_range,
                    tilt_bass_db, tilt_treble_db, speaker_cal_enabled, speaker_cal_strength,
-                   leveler_enabled, leveler_strength, leveler_boost_db
+                   leveler_enabled, leveler_strength, leveler_boost_db, target_curve
             FROM route_profiles WHERE device_key = ?
         """.trimIndent()
 
@@ -690,7 +694,8 @@ class EqualizerDatabaseHelper(context: Context) :
             speakerCalStrength = cursor.getFloat(19),
             levelerEnabled = cursor.getInt(20) == 1,
             levelerStrength = cursor.getInt(21),
-            levelerBoostDb = cursor.getFloat(22)
+            levelerBoostDb = cursor.getFloat(22),
+            targetCurve = cursor.getInt(23)
         )
     }
 
@@ -722,6 +727,7 @@ class EqualizerDatabaseHelper(context: Context) :
             put("leveler_enabled", if (profile.levelerEnabled) 1 else 0)
             put("leveler_strength", profile.levelerStrength)
             put("leveler_boost_db", profile.levelerBoostDb)
+            put("target_curve", profile.targetCurve)
             put("updated_at", System.currentTimeMillis())
         }
         db.insertWithOnConflict("route_profiles", null, values, SQLiteDatabase.CONFLICT_REPLACE)

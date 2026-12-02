@@ -270,7 +270,9 @@ fun AudioEqScreen(
                         onShowResult = { hearingProfile?.let { viewModel.hearingTest.showResult(it.result) } },
                         onSetCorrectionLevel = viewModel::setHearingCorrectionLevel,
                         referenceAge = hearingReferenceAge,
-                        autoEqActive = uiState.headphoneProfileId != "none"
+                        autoEqActive = uiState.headphoneProfileId != "none",
+                        targetCurve = uiState.targetCurve,
+                        onSetTargetCurve = viewModel::setTargetCurve
                     )
                 }
 

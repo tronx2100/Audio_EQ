@@ -64,6 +64,8 @@ data class EngineRenderParams(
     val speakerCalStrength: Double = 0.7,
     val speakerCorrection31Db: DoubleArray = DoubleArray(31),
     val hearingCurve: PersonalHearingCurve = PersonalHearingCurve(),
+    /** sound target layer on the 31 bands (empty = neutral) */
+    val targetCurve31: List<Float> = emptyList(),
     val enhancerConfig: EnhancerConfig = EnhancerConfig(),
     val midSideWidth: Float = 1.0f,
     val vocalPresenceBoost: Float = 0.0f,
@@ -1306,11 +1308,12 @@ class MasterEqEngine(
         val hearingR31 = interpolateHearingTo31(params.hearingCurve, isRight = true)
         val rawRight10 = if (params.splitLREnabled) params.bandGains10R else params.bandGains10L
 
+        val target31 = DoubleArray(31) { params.targetCurve31.getOrElse(it) { 0f }.toDouble() }
         val calL = DoubleArray(31) {
-            (calCurve[it] + hearingL31[it]).coerceIn(-15.0, 15.0)
+            (calCurve[it] + hearingL31[it] + target31[it]).coerceIn(-15.0, 15.0)
         }
         val calR = DoubleArray(31) {
-            (calCurve[it] + hearingR31[it]).coerceIn(-15.0, 15.0)
+            (calCurve[it] + hearingR31[it] + target31[it]).coerceIn(-15.0, 15.0)
         }
 
         val rawTargetL31 = Dsp.compute31BandTargets(
@@ -1345,7 +1348,9 @@ class MasterEqEngine(
         // Hearing correction: the highs it lifts carry little energy, so only a small, energy-based
         // trim keeps the overall level; peaks it may push over full scale are caught by a stricter
         // limiter below (instead of clipping, which was heard as distortion).
-        val hearingActive = hearingL31.any { it > 0.05 } || hearingR31.any { it > 0.05 }
+        // hearing correction and sound target are balanced the same way (energy-neutral + limiter)
+        val hearingActive = hearingL31.any { it > 0.05 } || hearingR31.any { it > 0.05 } ||
+            target31.any { abs(it) > 0.05 }
         val hearingLoudnessTrim = if (hearingActive) {
             val calNoHearing = DoubleArray(31) { calCurve[it].coerceIn(-15.0, 15.0) }
             fun targetsWithout(user10: DoubleArray) = Dsp.compute31BandTargets(

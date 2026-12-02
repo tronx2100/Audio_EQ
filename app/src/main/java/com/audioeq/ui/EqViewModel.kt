@@ -75,6 +75,7 @@ data class EqUiState(
     val levelerEnabled: Boolean = false,
     val levelerStrength: Int = 2,
     val levelerBoostDb: Float = 6f,
+    val targetCurve: Int = 0,
     val midSideWidth: Float = 1.0f,
     val vocalPresenceBoost: Float = 0.0f,
     val headphoneProfileId: String = "none",
@@ -485,6 +486,7 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
             levelerEnabled = p1.profile.levelerEnabled,
             levelerStrength = p1.profile.levelerStrength,
             levelerBoostDb = p1.profile.levelerBoostDb,
+            targetCurve = p1.profile.targetCurve,
             midSideWidth = p1.profile.midSideWidth,
             vocalPresenceBoost = p1.profile.vocalPresenceBoost,
             headphoneProfileId = p1.profile.headphoneProfileId,
@@ -630,6 +632,8 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
                     speakerCalStrength = state.speakerCalStrength,
                     speakerCorrection31Db = state.speakerCorrection31Db,
                     hearingCurve = adaptiveCurve ?: state.hearingCurve,
+                    targetCurve31 = com.audioeq.audio.TargetCurves.curve31(state.targetCurve, com.audioeq.audio.Dsp.F_DP)
+                        ?.map { it.toFloat() } ?: emptyList(),
                     enhancerConfig = state.enhancerConfig,
                     compatibility10Band = state.compatibility10Band,
                     transientMode = state.transientMode,
@@ -1758,6 +1762,10 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
     val hearingReferenceAge = repository.hearingReferenceAge
 
     fun setHearingReferenceAge(age: Int) = repository.setHearingReferenceAge(age)
+
+    fun setTargetCurve(target: Int) {
+        repository.updateCurrentRouteProfile { it.copy(targetCurve = target.coerceIn(0, 3)) }
+    }
 
     fun setHearingCorrectionLevel(level: Int) {
         repository.setHearingCorrectionLevel(level)
