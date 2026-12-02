@@ -737,6 +737,8 @@ class MasterEqEngine(
 
     private fun attachSessionInternal(sid: Int) {
         if (sid < 0) return
+        // single choke point for every discovery path: never process the app's own sounds
+        if (OwnAudioSessions.contains(sid)) return
         if (requestedEngineMode.get() == EngineMode.LEGACY && sid > 0) return
         if (requestedEngineMode.get() != EngineMode.LEGACY && sid == 0 && !privilegedMix0FallbackActive) return
         if (dpSessions.containsKey(sid) || eqSessions.containsKey(sid)) return
