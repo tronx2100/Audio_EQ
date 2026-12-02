@@ -2055,14 +2055,30 @@ class MasterEqEngine(
                 if (fx != null) reverbSessions[sid] = fx else reverbUnavailable += sid
             }
         }
-        for ((sid, rv) in reverbSessions) {
+        for ((sid, existing) in reverbSessions) {
             try {
                 val on = wantRoom && resolveSessionEnabled(sid)
                 val key = if (on) roomStep else -1
-                if (lastAppliedRoomKey[sid] == key) continue
+                val previous = lastAppliedRoomKey[sid]
+                if (previous == key) continue
+                var rv = existing
+                // The insert preset reverb keeps the first preset it gets and ignores later changes:
+                // switching between rooms therefore re-creates it with the new room.
+                if (on && previous != null && previous > 0 && previous != key) {
+                    runCatching { rv.enabled = false; rv.release() }
+                    val fresh = RoomReverb.create(sid)
+                    if (fresh == null) {
+                        reverbSessions.remove(sid)
+                        lastAppliedRoomKey.remove(sid)
+                        continue
+                    }
+                    reverbSessions[sid] = fresh
+                    rv = fresh
+                }
                 lastAppliedRoomKey[sid] = key
                 if (on) RoomReverb.apply(rv, roomStep)
                 if (rv.enabled != on) rv.enabled = on
+                android.util.Log.i("AudioEqRoom", "session $sid room step=$roomStep on=$on preset=${runCatching { rv.preset }.getOrNull()}")
             } catch (_: Throwable) {
             }
         }
