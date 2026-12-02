@@ -19,7 +19,7 @@ class EqualizerDatabaseHelper(context: Context) :
 
     companion object {
         const val DATABASE_NAME = "audio_eq_studio.db"
-        const val DATABASE_VERSION = 18
+        const val DATABASE_VERSION = 19
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -148,6 +148,7 @@ class EqualizerDatabaseHelper(context: Context) :
                 subwoofer_auto_loudness INTEGER NOT NULL DEFAULT 1,
                 subwoofer_crossover_hz REAL NOT NULL DEFAULT 80.0,
                 audio_profile_id TEXT NOT NULL DEFAULT 'profile_off',
+                room_amount REAL NOT NULL DEFAULT 0.0,
                 updated_at INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent()
@@ -220,6 +221,9 @@ class EqualizerDatabaseHelper(context: Context) :
         }
         if (oldVersion < 15) {
             createHearingProfilesTable(db)
+        }
+        if (oldVersion < 19) {
+            addColumnIfMissing(db, "device_enhancer_settings", "room_amount", "REAL NOT NULL DEFAULT 0.0")
         }
         if (oldVersion < 18) {
             addColumnIfMissing(db, "route_profiles", "target_curve", "INTEGER NOT NULL DEFAULT 0")
@@ -490,7 +494,7 @@ class EqualizerDatabaseHelper(context: Context) :
                    deep_bass_enabled, surround_enabled, surround_width,
                    subwoofer_enabled, subwoofer_intensity, subwoofer_sub_octave_mix,
                    subwoofer_auto_loudness, subwoofer_crossover_hz,
-                   audio_profile_id
+                   audio_profile_id, room_amount
             FROM device_enhancer_settings WHERE device_key = ?
             """.trimIndent(),
             arrayOf(normalizedKey)
@@ -526,7 +530,8 @@ class EqualizerDatabaseHelper(context: Context) :
                     subwooferIntensity = subInt,
                     subwooferSubOctaveMix = subOct,
                     subwooferAutoLoudness = subLoud,
-                    subwooferCrossoverHz = subCross
+                    subwooferCrossoverHz = subCross,
+                    roomAmount = cursor.getFloat(15).coerceIn(0f, 1f)
                 )
             }
         }
@@ -554,6 +559,7 @@ class EqualizerDatabaseHelper(context: Context) :
             put("subwoofer_auto_loudness", if (config.subwooferAutoLoudness) 1 else 0)
             put("subwoofer_crossover_hz", config.subwooferCrossoverHz.coerceIn(55f, 120f))
             put("audio_profile_id", config.profile.id)
+            put("room_amount", config.roomAmount.coerceIn(0f, 1f))
             put("updated_at", System.currentTimeMillis())
         }
         db.insertWithOnConflict("device_enhancer_settings", null, deviceCv, SQLiteDatabase.CONFLICT_REPLACE)

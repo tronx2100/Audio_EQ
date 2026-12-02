@@ -27,6 +27,7 @@ object PresetSoundCodec {
             put("subwooferSubOctaveMix", e.subwooferSubOctaveMix.toDouble())
             put("subwooferAutoLoudness", e.subwooferAutoLoudness)
             put("subwooferCrossoverHz", e.subwooferCrossoverHz.toDouble())
+            put("roomAmount", e.roomAmount.toDouble())
             put("tiltBassDb", s.tiltBassDb.toDouble())
             put("tiltTrebleDb", s.tiltTrebleDb.toDouble())
             put("intensity", s.intensity.toDouble())
@@ -60,7 +61,8 @@ object PresetSoundCodec {
                     subwooferIntensity = o.optDouble("subwooferIntensity", d.subwooferIntensity.toDouble()).toFloat(),
                     subwooferSubOctaveMix = o.optDouble("subwooferSubOctaveMix", d.subwooferSubOctaveMix.toDouble()).toFloat(),
                     subwooferAutoLoudness = o.optBoolean("subwooferAutoLoudness", d.subwooferAutoLoudness),
-                    subwooferCrossoverHz = o.optDouble("subwooferCrossoverHz", d.subwooferCrossoverHz.toDouble()).toFloat()
+                    subwooferCrossoverHz = o.optDouble("subwooferCrossoverHz", d.subwooferCrossoverHz.toDouble()).toFloat(),
+                    roomAmount = o.optDouble("roomAmount", d.roomAmount.toDouble()).toFloat()
                 ),
                 tiltBassDb = o.optDouble("tiltBassDb", 0.0).toFloat(),
                 tiltTrebleDb = o.optDouble("tiltTrebleDb", 0.0).toFloat(),

@@ -37,7 +37,8 @@ class CompletePresetTest {
                 profile = AudioProfile.MUSIC,
                 bassEnabled = true, bassBoostDb = 2.4f,
                 dialogueEnhancerEnabled = true, dialogueAmount = 6,
-                subwooferEnabled = true, subwooferIntensity = 0.5f, subwooferCrossoverHz = 90f
+                subwooferEnabled = true, subwooferIntensity = 0.5f, subwooferCrossoverHz = 90f,
+                roomAmount = 0.4f
             )
         }
         updateCurrentRouteProfile {
@@ -65,6 +66,7 @@ class CompletePresetTest {
         assertEquals(6, e.dialogueAmount)
         assertTrue(e.subwooferEnabled)
         assertEquals(90f, e.subwooferCrossoverHz)
+        assertEquals(0.4f, e.roomAmount)
         val p = reloaded.currentRouteProfile.value
         assertEquals(2f, p.tiltBassDb)
         assertTrue(p.iso226ContourEnabled)

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.SpatialAudioOff
 import androidx.compose.material.icons.filled.Speaker
 import androidx.compose.material.icons.filled.SurroundSound
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -79,6 +80,7 @@ fun EnhancerCard(
     onDialogueAmountChange: (Int) -> Unit = {},
     onToggleSurround: (Boolean) -> Unit = {},
     onSurroundWidthChange: (Float) -> Unit = {},
+    onRoomAmountChange: (Float) -> Unit = {},
     onResetAll: () -> Unit = {}
 ) {
     val palette = LocalMonetPalette.current
@@ -443,6 +445,28 @@ fun EnhancerCard(
                         valueColor = palette.onSurface
                     )
                 }
+            }
+
+            // "Room": subtle reverb with three ready-made rooms (idea tronx2100) – never a hall
+            val roomStep = com.audioeq.audio.RoomReverb.stepFor(config.roomAmount)
+            val roomLabels = mapOf(1 to "Small", 2 to "Medium", 3 to "Large")
+            EnhancerModuleContainer(
+                icon = Icons.Default.Waves,
+                title = "Room",
+                subtitle = "A touch of natural room – never a big hall",
+                badgeText = roomLabels[roomStep] ?: "OFF",
+                checked = roomStep != 0,
+                enabled = enabled,
+                onCheckedChange = { on -> onRoomAmountChange(com.audioeq.audio.RoomReverb.amountFor(if (on) 1 else 0)) },
+                testTag = "enhancer_room_switch"
+            ) {
+                V7SegmentedRow(
+                    options = listOf(1 to "Small", 2 to "Medium", 3 to "Large"),
+                    selectedValue = roomStep.coerceIn(1, 3),
+                    enabled = enabled,
+                    onSelect = { step -> onRoomAmountChange(com.audioeq.audio.RoomReverb.amountFor(step)) },
+                    modifier = Modifier.testTag("enhancer_room_row")
+                )
             }
         }
     }

@@ -222,6 +222,7 @@ fun AudioEqScreen(
                         onDialogueAmountChange = viewModel::setDialogueAmount,
                         onToggleSurround = viewModel::setSurroundEnabled,
                         onSurroundWidthChange = viewModel::setSurroundWidth,
+                        onRoomAmountChange = viewModel::setRoomAmount,
                         onResetAll = viewModel::resetEnhancers
                     )
                 }

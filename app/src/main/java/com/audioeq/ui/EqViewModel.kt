@@ -1763,6 +1763,10 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setHearingReferenceAge(age: Int) = repository.setHearingReferenceAge(age)
 
+    fun setRoomAmount(amount: Float) {
+        repository.updateEnhancerConfig { it.copy(roomAmount = amount.coerceIn(0f, 1f)) }
+    }
+
     fun setTargetCurve(target: Int) {
         repository.updateCurrentRouteProfile { it.copy(targetCurve = target.coerceIn(0, 3)) }
     }
