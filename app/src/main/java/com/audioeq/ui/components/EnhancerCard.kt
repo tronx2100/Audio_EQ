@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.SpatialAudioOff
 import androidx.compose.material.icons.filled.Speaker
 import androidx.compose.material.icons.filled.SurroundSound
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -79,6 +80,7 @@ fun EnhancerCard(
     onDialogueAmountChange: (Int) -> Unit = {},
     onToggleSurround: (Boolean) -> Unit = {},
     onSurroundWidthChange: (Float) -> Unit = {},
+    onRoomAmountChange: (Float) -> Unit = {},
     onResetAll: () -> Unit = {}
 ) {
     val palette = LocalMonetPalette.current
@@ -443,6 +445,31 @@ fun EnhancerCard(
                         valueColor = palette.onSurface
                     )
                 }
+            }
+
+            // "Room": one subtle reverb control (idea tronx2100) – even 100 % is only a small warm room
+            val roomOn = config.roomAmount > 0.01f
+            EnhancerModuleContainer(
+                icon = Icons.Default.Waves,
+                title = "Room",
+                subtitle = "A touch of natural room – never a big hall",
+                badgeText = if (roomOn) "${(config.roomAmount * 100).roundToInt()}%" else "OFF",
+                checked = roomOn,
+                enabled = enabled,
+                onCheckedChange = { on -> onRoomAmountChange(if (on) 0.3f else 0f) },
+                testTag = "enhancer_room_switch"
+            ) {
+                AudioTrackSlider(
+                    label = "Room",
+                    valueText = "${(config.roomAmount * 100).roundToInt()}%",
+                    value = (config.roomAmount * 100f).coerceIn(0f, 100f),
+                    valueRange = 0f..100f,
+                    step = 1f,
+                    enabled = enabled,
+                    onValueChange = { pct -> onRoomAmountChange(pct / 100f) },
+                    testTag = "enhancer_room_slider",
+                    valueColor = palette.onSurface
+                )
             }
         }
     }

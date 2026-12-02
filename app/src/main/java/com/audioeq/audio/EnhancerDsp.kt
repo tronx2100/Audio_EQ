@@ -97,7 +97,9 @@ data class EnhancerConfig(
     val subwooferIntensity: Float = 0.0f,
     val subwooferSubOctaveMix: Float = 0.0f,
     val subwooferAutoLoudness: Boolean = true,
-    val subwooferCrossoverHz: Float = 80.0f
+    val subwooferCrossoverHz: Float = 80.0f,
+    /** "Room" reverb amount 0..1 (0 = off), always subtle – see RoomReverb */
+    val roomAmount: Float = 0.0f
 ) {
     fun isAnyActive(): Boolean {
         return profile != AudioProfile.OFF ||
@@ -106,7 +108,8 @@ data class EnhancerConfig(
             deepBassEnabled ||
             dialogueEnhancerEnabled && dialogueAmount > 0 ||
             surroundEnabled && surroundWidth > 0.02f ||
-            subwooferEnabled && subwooferIntensity > 0.02f
+            subwooferEnabled && subwooferIntensity > 0.02f ||
+            roomAmount > 0.01f
     }
 }
 

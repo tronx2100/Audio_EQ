@@ -130,6 +130,10 @@ class MasterEqEngine(
     private val bassBoostSessions = ConcurrentHashMap<Int, BassBoost>()
     private val loudnessSessions = ConcurrentHashMap<Int, LoudnessEnhancer>()
     private val virtualizerSessions = ConcurrentHashMap<Int, Virtualizer>()
+    private val reverbSessions = ConcurrentHashMap<Int, AudioEffect>()
+    private val lastAppliedRoomKey = ConcurrentHashMap<Int, Int>()
+    /** sessions where the insert reverb could not be created – not retried on every update */
+    private val reverbUnavailable = ConcurrentHashMap.newKeySet<Int>()
     private val vendorBassBoostSessions = ConcurrentHashMap<Int, AudioEffect>()
     private var vendorSetParamMethod: java.lang.reflect.Method? = null
     private val hardwareEffectSessions = ConcurrentHashMap<Int, AudioEffect>()
@@ -1157,6 +1161,9 @@ class MasterEqEngine(
             } catch (_: Throwable) {
             }
         }
+        reverbSessions.remove(sid)?.let { runCatching { it.enabled = false; it.release() } }
+        lastAppliedRoomKey.remove(sid)
+        reverbUnavailable.remove(sid)
         virtualizerSessions.remove(sid)?.let {
             try {
                 it.release()
@@ -2034,6 +2041,28 @@ class MasterEqEngine(
                 if (virt.enabled != wantVirt) {
                     virt.enabled = wantVirt
                 }
+            } catch (_: Throwable) {
+            }
+        }
+
+        // "Room" reverb (subtle insert reverb), created lazily only while the control is above 0
+        val roomAmount = cfg.roomAmount.coerceIn(0f, 1f)
+        val wantRoom = roomAmount > 0.01f && effectiveEnabled
+        if (wantRoom) {
+            for (sid in dpSessions.keys + eqSessions.keys) {
+                if (!resolveSessionEnabled(sid) || reverbSessions.containsKey(sid) || sid in reverbUnavailable) continue
+                val fx = RoomReverb.create(sid)
+                if (fx != null) reverbSessions[sid] = fx else reverbUnavailable += sid
+            }
+        }
+        for ((sid, rv) in reverbSessions) {
+            try {
+                val on = wantRoom && resolveSessionEnabled(sid)
+                val key = if (on) (roomAmount * 1000f).roundToInt() else -1
+                if (lastAppliedRoomKey[sid] == key) continue
+                lastAppliedRoomKey[sid] = key
+                if (on) RoomReverb.apply(rv, RoomReverb.paramsFor(roomAmount))
+                if (rv.enabled != on) rv.enabled = on
             } catch (_: Throwable) {
             }
         }
