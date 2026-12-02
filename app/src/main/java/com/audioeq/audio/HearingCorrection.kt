@@ -92,6 +92,8 @@ object HearingCorrection {
 
     /** Limiter ratio while the hearing correction is active (stricter than the usual 4:1). */
     const val LIMITER_RATIO = 10f
+    /** Calm release for that limiter, in every engine mode. */
+    const val LIMITER_RELEASE_MS = 120f
 
     /**
      * Correction as a per-ear hearing curve for the engine, or null when off / no result.

@@ -1928,6 +1928,9 @@ class MasterEqEngine(
                 val limAttackMs = if (levelerActive) leveler.attackMs else 1.0f
                 val limReleaseMs = when {
                     levelerActive -> leveler.releaseMs
+                    // the stricter hearing-correction limiter must let go calmly: a 25 ms release at
+                    // 10:1 rides single bass cycles and sounds squashed and distorted (Shizuku mode)
+                    hearingActive -> HearingCorrection.LIMITER_RELEASE_MS
                     isLegacyMode -> 65.0f
                     else -> 25.0f
                 }
