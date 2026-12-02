@@ -509,6 +509,7 @@ fun ToneCard(
     isAbCompare: Boolean,
     levelerEnabled: Boolean = false,
     levelerStrength: Int = 2,
+    levelerBoostDb: Float = 6f,
     levelerAvailable: Boolean = true,
     useKnobs: Boolean = false,
     deepBassEnabled: Boolean = false,
@@ -519,6 +520,7 @@ fun ToneCard(
     onToggleAbCompare: (Boolean) -> Unit,
     onToggleLeveler: (Boolean) -> Unit = {},
     onSelectLevelerStrength: (Int) -> Unit = {},
+    onLevelerBoostChange: (Float) -> Unit = {},
     onToggleDeepBass: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -708,17 +710,31 @@ fun ToneCard(
                 testTag = "loudness_leveler_switch"
             )
             AnimatedVisibility(visible = levelerEnabled && levelerAvailable) {
-                V7SegmentedRow(
-                    options = listOf(
-                        1 to "Gentle",
-                        2 to "Normal",
-                        3 to "Strong"
-                    ),
-                    selectedValue = levelerStrength.coerceIn(1, 3),
-                    enabled = masterEnabled,
-                    onSelect = onSelectLevelerStrength,
-                    modifier = Modifier.testTag("loudness_leveler_strength_row")
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    V7SegmentedRow(
+                        options = listOf(
+                            1 to "Gentle",
+                            2 to "Normal",
+                            3 to "Strong"
+                        ),
+                        selectedValue = levelerStrength.coerceIn(1, 3),
+                        enabled = masterEnabled,
+                        onSelect = onSelectLevelerStrength,
+                        modifier = Modifier.testTag("loudness_leveler_strength_row")
+                    )
+                    val boost = com.audioeq.audio.LoudnessLeveler.clampBoost(levelerBoostDb)
+                    AudioTrackSlider(
+                        label = "Boost for quiet sources",
+                        valueText = String.format(Locale.US, "+%.1f dB", boost),
+                        value = boost,
+                        valueRange = com.audioeq.audio.LoudnessLeveler.MIN_BOOST_DB..com.audioeq.audio.LoudnessLeveler.MAX_BOOST_DB,
+                        step = 0.5f,
+                        defaultValue = com.audioeq.audio.LoudnessLeveler.DEFAULT_BOOST_DB,
+                        enabled = masterEnabled,
+                        onValueChange = onLevelerBoostChange,
+                        testTag = "loudness_leveler_boost_slider"
+                    )
+                }
             }
 
             HorizontalDivider(color = palette.outlineV)

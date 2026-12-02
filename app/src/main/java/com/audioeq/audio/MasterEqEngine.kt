@@ -52,6 +52,7 @@ data class EngineRenderParams(
     val iso226Enabled: Boolean = false,
     val levelerEnabled: Boolean = false,
     val levelerStrength: Int = LoudnessLeveler.DEFAULT_STRENGTH,
+    val levelerBoostDb: Float = LoudnessLeveler.DEFAULT_BOOST_DB,
     val headphoneProfile: HeadphoneProfile? = null,
     val headphoneStrength: Double = 0.8,
     val headphoneFullRange: Boolean = false,
@@ -1896,7 +1897,7 @@ class MasterEqEngine(
                 // Loudness leveler re-tunes the final limiter stage into a slow linked compressor
                 // with make-up gain (see LoudnessLeveler). Off = limiter exactly as before.
                 val levelerActive = sessionEnabled && params.levelerEnabled && !params.abxBypassCurve
-                val leveler = LoudnessLeveler.settingsFor(params.levelerStrength)
+                val leveler = LoudnessLeveler.settingsFor(params.levelerStrength, params.levelerBoostDb)
                 val limActive = sessionEnabled && (levelerActive || params.limiterEnabled || intentionalBassLiftActive || isLegacyMode)
                 val limAttackMs = if (levelerActive) leveler.attackMs else 1.0f
                 val limReleaseMs = when {
@@ -1910,6 +1911,7 @@ class MasterEqEngine(
                 val limKey = (if (limActive) 1 else 0) * 10000 +
                     (if (isLegacyMode) 100000 else 0) +
                     (if (levelerActive) 1_000_000 * params.levelerStrength.coerceIn(1, 3) else 0) +
+                    (if (levelerActive) ((leveler.postGainDb + 20f) * 1000f).roundToInt() * 10 else 0) +
                     (limCeilingDb * 100f).roundToInt()
                 if (lastAppliedLimiterKey[sid] != limKey) {
                     val lim = DynamicsProcessing.Limiter(

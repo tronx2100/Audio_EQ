@@ -19,7 +19,7 @@ class EqualizerDatabaseHelper(context: Context) :
 
     companion object {
         const val DATABASE_NAME = "audio_eq_studio.db"
-        const val DATABASE_VERSION = 12
+        const val DATABASE_VERSION = 14
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -55,6 +55,7 @@ class EqualizerDatabaseHelper(context: Context) :
                 iso226_enabled INTEGER NOT NULL DEFAULT 0,
                 leveler_enabled INTEGER NOT NULL DEFAULT 0,
                 leveler_strength INTEGER NOT NULL DEFAULT 2,
+                leveler_boost_db REAL NOT NULL DEFAULT 6.0,
                 mid_side_width REAL NOT NULL DEFAULT 1.0,
                 vocal_presence_boost REAL NOT NULL DEFAULT 0.0,
                 headphone_profile_id TEXT NOT NULL DEFAULT 'none',
@@ -205,6 +206,10 @@ class EqualizerDatabaseHelper(context: Context) :
         if (oldVersion < 12) {
             addColumnIfMissing(db, "route_profiles", "leveler_enabled", "INTEGER NOT NULL DEFAULT 0")
             addColumnIfMissing(db, "route_profiles", "leveler_strength", "INTEGER NOT NULL DEFAULT 2")
+        }
+        if (oldVersion < 14) {
+            // v13 only existed in test builds (leveler_trim_db, now unused)
+            addColumnIfMissing(db, "route_profiles", "leveler_boost_db", "REAL NOT NULL DEFAULT 6.0")
         }
     }
 
@@ -528,7 +533,7 @@ class EqualizerDatabaseHelper(context: Context) :
                    sub_bass_hp_hz, iso226_enabled, mid_side_width, vocal_presence_boost,
                    headphone_profile_id, headphone_strength, headphone_full_range,
                    tilt_bass_db, tilt_treble_db, speaker_cal_enabled, speaker_cal_strength,
-                   leveler_enabled, leveler_strength
+                   leveler_enabled, leveler_strength, leveler_boost_db
             FROM route_profiles WHERE device_key = ?
         """.trimIndent()
 
@@ -580,7 +585,8 @@ class EqualizerDatabaseHelper(context: Context) :
             speakerCalibrationEnabled = cursor.getInt(18) == 1,
             speakerCalStrength = cursor.getFloat(19),
             levelerEnabled = cursor.getInt(20) == 1,
-            levelerStrength = cursor.getInt(21)
+            levelerStrength = cursor.getInt(21),
+            levelerBoostDb = cursor.getFloat(22)
         )
     }
 
@@ -611,6 +617,7 @@ class EqualizerDatabaseHelper(context: Context) :
             put("speaker_cal_strength", profile.speakerCalStrength)
             put("leveler_enabled", if (profile.levelerEnabled) 1 else 0)
             put("leveler_strength", profile.levelerStrength)
+            put("leveler_boost_db", profile.levelerBoostDb)
             put("updated_at", System.currentTimeMillis())
         }
         db.insertWithOnConflict("route_profiles", null, values, SQLiteDatabase.CONFLICT_REPLACE)

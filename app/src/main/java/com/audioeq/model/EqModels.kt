@@ -251,6 +251,7 @@ data class RouteMemoryProfile(
     val iso226ContourEnabled: Boolean = false,
     val levelerEnabled: Boolean = false,
     val levelerStrength: Int = 2,
+    val levelerBoostDb: Float = 6f,
     val midSideWidth: Float = 1.0f,
     val vocalPresenceBoost: Float = 0.0f,
     val headphoneProfileId: String = "none",

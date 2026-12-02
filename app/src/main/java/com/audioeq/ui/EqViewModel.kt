@@ -75,6 +75,7 @@ data class EqUiState(
     val iso226Enabled: Boolean = false,
     val levelerEnabled: Boolean = false,
     val levelerStrength: Int = 2,
+    val levelerBoostDb: Float = 6f,
     val midSideWidth: Float = 1.0f,
     val vocalPresenceBoost: Float = 0.0f,
     val headphoneProfileId: String = "none",
@@ -488,6 +489,7 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
             iso226Enabled = p1.profile.iso226ContourEnabled,
             levelerEnabled = p1.profile.levelerEnabled,
             levelerStrength = p1.profile.levelerStrength,
+            levelerBoostDb = p1.profile.levelerBoostDb,
             midSideWidth = p1.profile.midSideWidth,
             vocalPresenceBoost = p1.profile.vocalPresenceBoost,
             headphoneProfileId = p1.profile.headphoneProfileId,
@@ -615,6 +617,7 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
                     iso226ContourEnabled = state.iso226Enabled,
                     levelerEnabled = state.levelerEnabled,
                     levelerStrength = state.levelerStrength,
+                    levelerBoostDb = state.levelerBoostDb,
                     midSideWidth = state.midSideWidth,
                     vocalPresenceBoost = state.vocalPresenceBoost,
                     headphoneProfile = selHp,
@@ -1749,7 +1752,14 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setLevelerStrength(strength: Int) {
-        repository.updateCurrentRouteProfile { it.copy(levelerStrength = strength.coerceIn(1, 3)) }
+        val s = strength.coerceIn(1, 3)
+        repository.updateCurrentRouteProfile { it.copy(levelerStrength = s) }
+    }
+
+    fun setLevelerBoostDb(trimDb: Float) {
+        repository.updateCurrentRouteProfile {
+            it.copy(levelerBoostDb = com.audioeq.audio.LoudnessLeveler.clampBoost(trimDb))
+        }
     }
 
     fun setAbCompare(enabled: Boolean) {
