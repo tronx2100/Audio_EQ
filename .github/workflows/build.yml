@@ -95,7 +95,8 @@ jobs:
       - name: Compute Synchronized Version and Release Changelog
         id: version_meta
         run: |
-          APP_VERSION_CODE=$((GITHUB_RUN_NUMBER * 10 + GITHUB_RUN_ATTEMPT))
+          # +1000 keeps release builds above local test builds, so updates always install over them
+          APP_VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER * 10 + GITHUB_RUN_ATTEMPT))
           APP_VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
           TAG_NAME="v${APP_VERSION_NAME}"
           SHORT_SHA=$(git rev-parse --short HEAD)
