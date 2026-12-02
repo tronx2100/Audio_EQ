@@ -56,6 +56,43 @@ object HearingCorrection {
         return raw.map { it.coerceIn(0f, spec.maxBoostDb) }
     }
 
+    const val MAX_LOUDNESS_TRIM_DB = 6.0
+
+    /**
+     * Energy gain of a 31-band curve for typical music: below 1 kHz every band counts fully, above it the
+     * weight falls by 4.5 dB per octave (music carries much less energy in the highs than pink noise).
+     */
+    fun musicWeightedGainDb(curveDb: DoubleArray, bandHz: DoubleArray): Double {
+        var s = 0.0
+        var w = 0.0
+        for (k in curveDb.indices) {
+            val f = bandHz[k]
+            val wk = if (f <= 1000.0) 1.0 else Math.pow(10.0, -0.45 * (Math.log(f / 1000.0) / Math.log(2.0)))
+            s += wk * Math.pow(10.0, curveDb[k] / 10.0)
+            w += wk
+        }
+        return 10.0 * Math.log10(s / w)
+    }
+
+    /**
+     * Small input gain reduction (≤ 0 dB) for the extra loudness the hearing correction adds. Based on
+     * the music-weighted energy, not the peak: lowering by the peak would make the mids (which the user
+     * hears well) far too quiet. Remaining peaks are caught by a stricter limiter while the correction
+     * is active.
+     */
+    fun loudnessTrimDb(
+        withL: DoubleArray, withoutL: DoubleArray,
+        withR: DoubleArray, withoutR: DoubleArray,
+        bandHz: DoubleArray
+    ): Double {
+        val extraL = musicWeightedGainDb(withL, bandHz) - musicWeightedGainDb(withoutL, bandHz)
+        val extraR = musicWeightedGainDb(withR, bandHz) - musicWeightedGainDb(withoutR, bandHz)
+        return -((extraL + extraR) / 2.0).coerceIn(0.0, MAX_LOUDNESS_TRIM_DB)
+    }
+
+    /** Limiter ratio while the hearing correction is active (stricter than the usual 4:1). */
+    const val LIMITER_RATIO = 10f
+
     /**
      * Correction as a per-ear hearing curve for the engine, or null when off / no result.
      * [speakerRoute] = both ears hear both channels → average of the ears on both sides.

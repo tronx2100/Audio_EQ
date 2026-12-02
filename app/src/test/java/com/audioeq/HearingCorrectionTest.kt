@@ -80,4 +80,16 @@ class HearingCorrectionTest {
         val c = HearingCorrection.toHearingCurve(measured, HearingCorrection.LEVEL_MEDIUM, speakerRoute = true)!!
         assertEquals(c.leftEarBoostDb, c.rightEarBoostDb)
     }
+
+    @Test
+    fun `loudness trim is small for a high-tone boost and zero without correction`() {
+        val bands = DoubleArray(31) { 20.0 * Math.pow(2.0, it / 3.0) }       // 20 Hz … 20 kHz, 1/3 octave
+        val without = DoubleArray(31)
+        val highBoost = DoubleArray(31) { if (bands[it] >= 2000.0) 10.0 else 0.0 }
+        val trim = HearingCorrection.loudnessTrimDb(highBoost, without, highBoost, without, bands)
+        assertTrue("trim $trim should be modest", trim < -0.5 && trim > -3.5)
+        assertEquals(0.0, HearingCorrection.loudnessTrimDb(without, without, without, without, bands), 0.001)
+        val broadBoost = DoubleArray(31) { 4.0 }
+        assertEquals(-4.0, HearingCorrection.loudnessTrimDb(broadBoost, without, broadBoost, without, bands), 0.01)
+    }
 }

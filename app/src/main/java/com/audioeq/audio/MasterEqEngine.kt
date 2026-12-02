@@ -1342,6 +1342,29 @@ class MasterEqEngine(
         val targetL31 = DoubleArray(31) { k -> softHeadroomClamp(rawTargetL31[k], k) }
         val targetR31 = DoubleArray(31) { k -> softHeadroomClamp(rawTargetR31[k], k) }
 
+        // Hearing correction: the highs it lifts carry little energy, so only a small, energy-based
+        // trim keeps the overall level; peaks it may push over full scale are caught by a stricter
+        // limiter below (instead of clipping, which was heard as distortion).
+        val hearingActive = hearingL31.any { it > 0.05 } || hearingR31.any { it > 0.05 }
+        val hearingLoudnessTrim = if (hearingActive) {
+            val calNoHearing = DoubleArray(31) { calCurve[it].coerceIn(-15.0, 15.0) }
+            fun targetsWithout(user10: DoubleArray) = Dsp.compute31BandTargets(
+                userGains10 = user10,
+                cal31 = calNoHearing,
+                hpFc = params.highPassHz,
+                iso226On = params.iso226Enabled,
+                volIdx = volIdx,
+                volMax = volMax
+            ).let { raw -> DoubleArray(31) { k -> softHeadroomClamp(raw[k], k) } }
+            HearingCorrection.loudnessTrimDb(
+                withL = targetL31, withoutL = targetsWithout(params.bandGains10L),
+                withR = targetR31, withoutR = targetsWithout(rawRight10),
+                bandHz = Dsp.F_DP
+            )
+        } else {
+            0.0
+        }
+
         val currentMode = requestedEngineMode.get()
         val bal = params.balanceDb.coerceIn(-6.0, 6.0)
         val trimL = if (bal > 0.0) -bal else 0.0
@@ -1398,12 +1421,12 @@ class MasterEqEngine(
         }
 
         val leftInputGain = if (effectiveEnabled) {
-            (basePreamp + trimL + volmaxMakeup + legacyHeadroomTrim).coerceIn(-12.0, 6.0).toFloat()
+            (basePreamp + trimL + volmaxMakeup + legacyHeadroomTrim + hearingLoudnessTrim).coerceIn(-12.0, 6.0).toFloat()
         } else {
             0.0f
         }
         val rightInputGain = if (effectiveEnabled) {
-            (basePreamp + trimR + volmaxMakeup + legacyHeadroomTrim).coerceIn(-12.0, 6.0).toFloat()
+            (basePreamp + trimR + volmaxMakeup + legacyHeadroomTrim + hearingLoudnessTrim).coerceIn(-12.0, 6.0).toFloat()
         } else {
             0.0f
         }
@@ -1908,12 +1931,17 @@ class MasterEqEngine(
                     isLegacyMode -> 65.0f
                     else -> 25.0f
                 }
-                val limRatio = if (levelerActive) leveler.ratio else 4.0f
+                val limRatio = when {
+                    levelerActive -> leveler.ratio
+                    hearingActive -> HearingCorrection.LIMITER_RATIO
+                    else -> 4.0f
+                }
                 val limCeilingDb = if (levelerActive) leveler.thresholdDb else effectiveLimiterCeilingDb
                 val limPostGainDb = if (levelerActive) leveler.postGainDb else 0.0f
                 val limKey = (if (limActive) 1 else 0) * 10000 +
                     (if (isLegacyMode) 100000 else 0) +
                     (if (levelerActive) 1_000_000 * params.levelerStrength.coerceIn(1, 3) else 0) +
+                    (if (hearingActive && !levelerActive) 50_000_000 else 0) +
                     (if (levelerActive) ((leveler.postGainDb + 20f) * 1000f).roundToInt() * 10 else 0) +
                     (limCeilingDb * 100f).roundToInt()
                 if (lastAppliedLimiterKey[sid] != limKey) {
