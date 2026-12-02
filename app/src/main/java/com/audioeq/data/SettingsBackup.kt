@@ -30,7 +30,8 @@ object SettingsBackup {
         "enhancer_settings" to null,
         "speaker_calibration" to null,
         "hearing_curve" to null,
-        "app_settings" to null
+        "app_settings" to null,
+        "hearing_profiles" to null
     )
 
     /** Device- or session-specific keys that should not travel between installations. */

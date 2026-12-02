@@ -50,6 +50,8 @@ data class EngineRenderParams(
     val limiterCeilingDb: Double = -0.3,
     val highPassHz: Double = 0.0,
     val iso226Enabled: Boolean = false,
+    /** Transient: all effects off while the hearing test plays its tones (never persisted). */
+    val hearingTestBypass: Boolean = false,
     val levelerEnabled: Boolean = false,
     val levelerStrength: Int = LoudnessLeveler.DEFAULT_STRENGTH,
     val levelerBoostDb: Float = LoudnessLeveler.DEFAULT_BOOST_DB,
@@ -783,7 +785,7 @@ class MasterEqEngine(
             DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION
         }
         val allowSid = requestedEngineMode.get() == EngineMode.LEGACY || sid > 0 || privilegedMix0FallbackActive
-        val initialEnable = params.masterEnabled && !usbBitPerfectActive && allowSid
+        val initialEnable = params.masterEnabled && !usbBitPerfectActive && !params.hearingTestBypass && allowSid
 
         val postEqOptions = if (requestedEngineMode.get() == EngineMode.LEGACY) {
             listOf(false, true)
@@ -996,7 +998,7 @@ class MasterEqEngine(
     ): Boolean {
         val priorities = EFFECT_PRIORITIES
         val allowSid = requestedEngineMode.get() == EngineMode.LEGACY || sid > 0 || privilegedMix0FallbackActive
-        val initialEnable = params.masterEnabled && !usbBitPerfectActive && allowSid
+        val initialEnable = params.masterEnabled && !usbBitPerfectActive && !params.hearingTestBypass && allowSid
         for (prio in priorities) {
             var eq: Equalizer? = null
             try {
@@ -1238,7 +1240,7 @@ class MasterEqEngine(
     }
 
     private fun applyParamsOnWorker(params: EngineRenderParams) {
-        val isSuspended = usbBitPerfectActive
+        val isSuspended = usbBitPerfectActive || params.hearingTestBypass
         val effectiveEnabled = params.masterEnabled && !isSuspended
 
         val volIdx = try {
@@ -2249,7 +2251,7 @@ class MasterEqEngine(
 
     private fun isSession0HealthyInternal(): Boolean {
         val params = latestParams.get()
-        val wantEnabled = params.masterEnabled && !usbBitPerfectActive &&
+        val wantEnabled = params.masterEnabled && !usbBitPerfectActive && !params.hearingTestBypass &&
             (requestedEngineMode.get() == EngineMode.LEGACY || privilegedMix0FallbackActive)
         val dp0 = dpSessions[0]
         if (dp0 != null) {

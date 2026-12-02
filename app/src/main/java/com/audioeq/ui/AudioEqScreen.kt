@@ -40,6 +40,8 @@ import com.audioeq.ui.components.EnhancerCard
 import com.audioeq.ui.components.EqualizerCard
 import com.audioeq.ui.components.PresetsCard
 import com.audioeq.ui.components.RootWarningDialog
+import com.audioeq.ui.components.HearingProfileCard
+import com.audioeq.ui.components.HearingTestDialog
 import com.audioeq.ui.components.SavePresetDialog
 import com.audioeq.ui.components.SettingsAndDiagnosticsSheet
 import com.audioeq.ui.components.SoundCalibrationSheet
@@ -59,6 +61,8 @@ fun AudioEqScreen(
 ) {
     val palette = LocalMonetPalette.current
     val hearingProtection by viewModel.hearingProtection.collectAsState()
+    val hearingProfile by viewModel.hearingProfile.collectAsState()
+    val hearingTestState by viewModel.hearingTest.state.collectAsState()
 
     val bgBrush = Brush.verticalGradient(
         colors = listOf(
@@ -258,10 +262,33 @@ fun AudioEqScreen(
                 }
 
                 item {
+                    HearingProfileCard(
+                        profile = hearingProfile,
+                        masterEnabled = uiState.masterEnabled,
+                        onStartTest = viewModel.hearingTest::open,
+                        onShowResult = { hearingProfile?.let { viewModel.hearingTest.showResult(it.result) } }
+                    )
+                }
+
+                item {
                     Spacer(modifier = Modifier.height(16.dp))
                 }
             }
         }
+    }
+
+    if (hearingTestState.phase != com.audioeq.ui.HearingTestUiState.Phase.CLOSED) {
+        HearingTestDialog(
+            state = hearingTestState,
+            activeRoute = uiState.activeRoute,
+            onStartSideCheck = viewModel.hearingTest::startSideCheck,
+            onAnswerSide = viewModel.hearingTest::answerSide,
+            onRetrySide = viewModel.hearingTest::startSideCheck,
+            onAnswer = viewModel.hearingTest::answer,
+            onResumeVolume = { viewModel.hearingTest.resumeAfterVolume() },
+            onRefreshVolume = viewModel.hearingTest::refreshVolume,
+            onClose = viewModel.hearingTest::close
+        )
     }
 
     if (uiState.showSavePresetDialog) {

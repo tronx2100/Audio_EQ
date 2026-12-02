@@ -275,6 +275,16 @@ class EqRepository(context: Context) {
         _themeMode.value = normalized
     }
 
+    private val _hearingProfile = MutableStateFlow(dbHelper.loadHearingProfile(_activeDeviceKey.value))
+    /** Hearing test result of the active output device, or null if not measured yet. */
+    val hearingProfile: StateFlow<com.audioeq.model.StoredHearingProfile?> = _hearingProfile.asStateFlow()
+
+    fun saveHearingTestResult(deviceLabel: String, result: com.audioeq.audio.HearingTestResult) {
+        val key = _activeDeviceKey.value
+        dbHelper.saveHearingProfile(key, deviceLabel, result)
+        _hearingProfile.value = dbHelper.loadHearingProfile(key)
+    }
+
     private val _hearingProtection = MutableStateFlow(com.audioeq.audio.HearingProtection.read(context))
     val hearingProtection: StateFlow<com.audioeq.audio.HearingProtection.Choices> = _hearingProtection.asStateFlow()
     private val appContext = context.applicationContext
@@ -337,6 +347,7 @@ class EqRepository(context: Context) {
         _currentRouteProfile.value = dbHelper.loadRouteProfile(route, normalizedKey)
         _enhancerConfig.value = dbHelper.loadEnhancerConfig(normalizedKey)
         _deviceIntensity.value = loadDeviceIntensity(normalizedKey)
+        _hearingProfile.value = dbHelper.loadHearingProfile(normalizedKey)
     }
 
     fun updateCurrentRouteProfile(transform: (RouteMemoryProfile) -> RouteMemoryProfile) {

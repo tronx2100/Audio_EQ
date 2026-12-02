@@ -1740,6 +1740,15 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
         toggleIso226(enabled)
     }
 
+    /** Hearing test result of the active headset (null = not measured yet). */
+    val hearingProfile = repository.hearingProfile
+
+    val hearingTest = HearingTestController(application, engineController) { result ->
+        val label = engineController.diagnostics.value.connectedProductName?.takeIf { it.isNotBlank() }
+            ?: repository.activeRoute.value.label
+        repository.saveHearingTestResult(label, result)
+    }
+
     /** Hearing protection consents (per device, not in backups). */
     val hearingProtection = repository.hearingProtection
 
@@ -1793,6 +1802,7 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         super.onCleared()
+        hearingTest.close()
         if (!repository.masterEnabled.value) {
             engineController.release()
         }

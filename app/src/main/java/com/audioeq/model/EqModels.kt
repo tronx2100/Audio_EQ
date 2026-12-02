@@ -740,3 +740,10 @@ object EqConstants {
         )
     )
 }
+
+/** A saved hearing test for one output device (headset). */
+data class StoredHearingProfile(
+    val deviceKey: String,
+    val deviceLabel: String,
+    val result: com.audioeq.audio.HearingTestResult
+)

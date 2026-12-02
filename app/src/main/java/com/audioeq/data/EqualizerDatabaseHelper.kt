@@ -19,7 +19,7 @@ class EqualizerDatabaseHelper(context: Context) :
 
     companion object {
         const val DATABASE_NAME = "audio_eq_studio.db"
-        const val DATABASE_VERSION = 14
+        const val DATABASE_VERSION = 15
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -111,6 +111,7 @@ class EqualizerDatabaseHelper(context: Context) :
         )
 
         createDeviceEnhancerTable(db)
+        createHearingProfilesTable(db)
 
         db.execSQL(
             """
@@ -207,9 +208,86 @@ class EqualizerDatabaseHelper(context: Context) :
             addColumnIfMissing(db, "route_profiles", "leveler_enabled", "INTEGER NOT NULL DEFAULT 0")
             addColumnIfMissing(db, "route_profiles", "leveler_strength", "INTEGER NOT NULL DEFAULT 2")
         }
+        if (oldVersion < 15) {
+            createHearingProfilesTable(db)
+        }
         if (oldVersion < 14) {
             // v13 only existed in test builds (leveler_trim_db, now unused)
             addColumnIfMissing(db, "route_profiles", "leveler_boost_db", "REAL NOT NULL DEFAULT 6.0")
+        }
+    }
+
+    /** Hearing test results per output device (and, prepared for later, per person). */
+    private fun createHearingProfilesTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS hearing_profiles (
+                device_key TEXT NOT NULL,
+                person_id TEXT NOT NULL DEFAULT 'me',
+                device_label TEXT NOT NULL DEFAULT '',
+                measured_at INTEGER NOT NULL,
+                freqs_json TEXT NOT NULL,
+                left_json TEXT NOT NULL,
+                right_json TEXT NOT NULL,
+                left_not_reached_json TEXT NOT NULL DEFAULT '[]',
+                right_not_reached_json TEXT NOT NULL DEFAULT '[]',
+                catch_trials INTEGER NOT NULL DEFAULT 0,
+                catch_false INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (device_key, person_id)
+            )
+            """.trimIndent()
+        )
+    }
+
+    fun saveHearingProfile(deviceKey: String, deviceLabel: String, r: com.audioeq.audio.HearingTestResult, personId: String = "me") {
+        val values = ContentValues().apply {
+            put("device_key", deviceKey)
+            put("person_id", personId)
+            put("device_label", deviceLabel)
+            put("measured_at", r.measuredAtMs)
+            put("freqs_json", org.json.JSONArray(r.frequenciesHz).toString())
+            put("left_json", floatsToJson(r.leftThresholdsDb))
+            put("right_json", floatsToJson(r.rightThresholdsDb))
+            put("left_not_reached_json", org.json.JSONArray(r.leftNotReached).toString())
+            put("right_not_reached_json", org.json.JSONArray(r.rightNotReached).toString())
+            put("catch_trials", r.catchTrials)
+            put("catch_false", r.catchFalseYes)
+        }
+        writableDatabase.insertWithOnConflict("hearing_profiles", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun loadHearingProfile(deviceKey: String, personId: String = "me"): com.audioeq.model.StoredHearingProfile? {
+        readableDatabase.rawQuery(
+            """SELECT device_label, measured_at, freqs_json, left_json, right_json,
+                      left_not_reached_json, right_not_reached_json, catch_trials, catch_false
+               FROM hearing_profiles WHERE device_key = ? AND person_id = ?""",
+            arrayOf(deviceKey, personId)
+        ).use { c ->
+            if (!c.moveToFirst()) return null
+            return try {
+                val freqsArr = org.json.JSONArray(c.getString(2))
+                val freqs = List(freqsArr.length()) { freqsArr.getInt(it) }
+                fun bools(json: String): List<Boolean> {
+                    val a = org.json.JSONArray(json)
+                    return List(freqs.size) { i -> i < a.length() && a.optBoolean(i) }
+                }
+                com.audioeq.model.StoredHearingProfile(
+                    deviceKey = deviceKey,
+                    deviceLabel = c.getString(0),
+                    result = com.audioeq.audio.HearingTestResult(
+                        frequenciesHz = freqs,
+                        leftThresholdsDb = jsonToFloats(c.getString(3), freqs.size),
+                        rightThresholdsDb = jsonToFloats(c.getString(4), freqs.size),
+                        leftNotReached = bools(c.getString(5)),
+                        rightNotReached = bools(c.getString(6)),
+                        catchTrials = c.getInt(7),
+                        catchFalseYes = c.getInt(8),
+                        measuredAtMs = c.getLong(1)
+                    )
+                )
+            } catch (_: Exception) {
+                null
+            }
         }
     }
 

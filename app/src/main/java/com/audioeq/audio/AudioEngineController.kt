@@ -185,6 +185,17 @@ class AudioEngineController(
         refreshDiagnostics()
     }
 
+    @Volatile
+    private var hearingTestBypass: Boolean = false
+
+    /** Switches all effects off while the hearing test runs, so the EQ cannot colour the test tones. */
+    fun setHearingTestBypass(enabled: Boolean) {
+        if (hearingTestBypass == enabled) return
+        hearingTestBypass = enabled
+        latestRenderParams = latestRenderParams.copy(hearingTestBypass = enabled)
+        masterEngine.updateParams(latestRenderParams)
+    }
+
     /** Re-applies the hearing protection choices on the next privileged sync. */
     fun reapplyHearingProtection() {
         systemEqResolved = false
@@ -411,6 +422,7 @@ class AudioEngineController(
             limiterCeilingDb = limiterCeilingDb.toDouble(),
             highPassHz = subBassHighPassHz.toDouble(),
             iso226Enabled = iso226ContourEnabled,
+            hearingTestBypass = hearingTestBypass,
             levelerEnabled = levelerEnabled,
             levelerStrength = levelerStrength,
             levelerBoostDb = levelerBoostDb,
