@@ -1342,27 +1342,6 @@ class MasterEqEngine(
         val targetL31 = DoubleArray(31) { k -> softHeadroomClamp(rawTargetL31[k], k) }
         val targetR31 = DoubleArray(31) { k -> softHeadroomClamp(rawTargetR31[k], k) }
 
-        // Headroom for the hearing correction layer: its boosts sit on top of the user's curve, so the
-        // input gain is lowered by most of the extra peak it adds (otherwise loud music clips).
-        val hearingActive = hearingL31.any { it > 0.05 } || hearingR31.any { it > 0.05 }
-        val hearingHeadroomTrim = if (hearingActive) {
-            val calNoHearing = DoubleArray(31) { calCurve[it].coerceIn(-15.0, 15.0) }
-            fun targetsWithout(user10: DoubleArray) = Dsp.compute31BandTargets(
-                userGains10 = user10,
-                cal31 = calNoHearing,
-                hpFc = params.highPassHz,
-                iso226On = params.iso226Enabled,
-                volIdx = volIdx,
-                volMax = volMax
-            ).let { raw -> DoubleArray(31) { k -> softHeadroomClamp(raw[k], k) } }
-            HearingCorrection.headroomTrimDb(
-                withL = targetL31, withoutL = targetsWithout(params.bandGains10L),
-                withR = targetR31, withoutR = targetsWithout(rawRight10)
-            )
-        } else {
-            0.0
-        }
-
         val currentMode = requestedEngineMode.get()
         val bal = params.balanceDb.coerceIn(-6.0, 6.0)
         val trimL = if (bal > 0.0) -bal else 0.0
@@ -1419,12 +1398,12 @@ class MasterEqEngine(
         }
 
         val leftInputGain = if (effectiveEnabled) {
-            (basePreamp + trimL + volmaxMakeup + legacyHeadroomTrim + hearingHeadroomTrim).coerceIn(-15.0, 6.0).toFloat()
+            (basePreamp + trimL + volmaxMakeup + legacyHeadroomTrim).coerceIn(-12.0, 6.0).toFloat()
         } else {
             0.0f
         }
         val rightInputGain = if (effectiveEnabled) {
-            (basePreamp + trimR + volmaxMakeup + legacyHeadroomTrim + hearingHeadroomTrim).coerceIn(-15.0, 6.0).toFloat()
+            (basePreamp + trimR + volmaxMakeup + legacyHeadroomTrim).coerceIn(-12.0, 6.0).toFloat()
         } else {
             0.0f
         }

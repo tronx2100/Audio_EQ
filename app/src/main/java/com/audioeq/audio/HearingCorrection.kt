@@ -56,26 +56,6 @@ object HearingCorrection {
         return raw.map { it.coerceIn(0f, spec.maxBoostDb) }
     }
 
-    /** Share of the extra peak boost that is given back as headroom (the rest is caught by the limiter). */
-    const val HEADROOM_SHARE = 0.8
-    const val MAX_HEADROOM_TRIM_DB = 9.0
-
-    /**
-     * Input gain reduction (≤ 0 dB) that makes room for the hearing correction: the boosts are added on
-     * top of the user's own curve, so without it loud music clips and sounds distorted. Uses the largest
-     * extra boost the correction adds over all bands and both channels; the same trim is used on both
-     * channels to keep the balance.
-     */
-    fun headroomTrimDb(
-        withL: DoubleArray, withoutL: DoubleArray,
-        withR: DoubleArray, withoutR: DoubleArray
-    ): Double {
-        var extra = 0.0
-        for (k in withL.indices) extra = maxOf(extra, withL[k] - withoutL[k])
-        for (k in withR.indices) extra = maxOf(extra, withR[k] - withoutR[k])
-        return -(extra * HEADROOM_SHARE).coerceIn(0.0, MAX_HEADROOM_TRIM_DB)
-    }
-
     /**
      * Correction as a per-ear hearing curve for the engine, or null when off / no result.
      * [speakerRoute] = both ears hear both channels → average of the ears on both sides.
