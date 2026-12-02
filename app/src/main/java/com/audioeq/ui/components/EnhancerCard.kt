@@ -452,7 +452,7 @@ fun EnhancerCard(
             EnhancerModuleContainer(
                 icon = Icons.Default.Waves,
                 title = "Room",
-                subtitle = "A touch of natural room",
+                subtitle = "Like a small stage instead of a dry studio",
                 badgeText = if (roomOn) "ON" else "OFF",
                 checked = roomOn,
                 enabled = enabled,
