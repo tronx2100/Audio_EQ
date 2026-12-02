@@ -10,7 +10,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.horizontalScroll
@@ -69,6 +68,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -120,6 +120,7 @@ fun AudioTrackSlider(
 
     val currentOnValueChange by rememberUpdatedState(onValueChange)
     val currentEnabled by rememberUpdatedState(enabled)
+    val currentHaptic by rememberUpdatedState(androidx.compose.ui.platform.LocalHapticFeedback.current)
     val currentValue by rememberUpdatedState(value)
 
     val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.0001f)
@@ -167,9 +168,8 @@ fun AudioTrackSlider(
                 .height(40.dp)
                 .alpha(if (enabled) 1f else 0.45f)
                 .pointerInput(valueRange.start, valueRange.endInclusive, step, defaultValue) {
-                    // Scroll-safe: nothing changes on touch-down. Only a horizontal drag beyond the
-                    // touch slop moves the value (relative to where it was); a vertical movement is left
-                    // to the scrolling list. A double tap without movement resets.
+                    // Scroll-safe: hold ~200 ms, then drag (haptic tick when grabbed). A finger that moves
+                    // right away scrolls the page; values move relative to the drag. Double tap resets.
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         if (!currentEnabled) return@awaitEachGesture
@@ -180,10 +180,9 @@ fun AudioTrackSlider(
                             raw.coerceIn(valueRange.start, valueRange.endInclusive)
                         }
                         val startValue = currentValue
-                        val first = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
-                        if (first == null) {
-                            val tapped = currentEvent.changes.none { it.pressed || it.isConsumed }
-                            if (tapped) {
+                        when (awaitHoldToGrab(down)) {
+                            GrabOutcome.MOVED -> return@awaitEachGesture // page scrolls, value untouched
+                            GrabOutcome.TAP -> {
                                 val now = System.currentTimeMillis()
                                 if (now - lastTapTimeMs <= 280L) {
                                     lastTapTimeMs = 0L
@@ -191,13 +190,14 @@ fun AudioTrackSlider(
                                 } else {
                                     lastTapTimeMs = now
                                 }
+                                return@awaitEachGesture
                             }
-                            return@awaitEachGesture
+                            null -> Unit // held: grabbed
                         }
+                        currentHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         isDragging = true
                         try {
-                            currentOnValueChange(snap(startValue + (first.position.x - down.position.x) / wPx * span))
-                            horizontalDrag(first.id) { change ->
+                            horizontalDrag(down.id) { change ->
                                 change.consume()
                                 currentOnValueChange(snap(startValue + (change.position.x - down.position.x) / wPx * span))
                             }
@@ -284,6 +284,7 @@ fun AudioRotaryKnob(
 
     val currentOnValueChange by rememberUpdatedState(onValueChange)
     val currentEnabled by rememberUpdatedState(enabled)
+    val currentHaptic by rememberUpdatedState(androidx.compose.ui.platform.LocalHapticFeedback.current)
     val currentValue by rememberUpdatedState(value)
 
     val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.0001f)
@@ -309,9 +310,8 @@ fun AudioRotaryKnob(
                 .size(130.dp)
                 .scale(knobScale)
                 .pointerInput(valueRange.start, valueRange.endInclusive, step) {
-                    // Scroll-safe: nothing changes on touch-down; a horizontal drag beyond the touch slop
-                    // grabs the knob (then left/right and up/down turn it), a vertical swipe scrolls.
-                    // A double tap without movement resets to 0.
+                    // Scroll-safe: hold ~200 ms to grab the knob (haptic tick), then left/right and up/down
+                    // turn it; a finger that moves right away scrolls. A double tap resets to 0.
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         if (!currentEnabled) return@awaitEachGesture
@@ -325,10 +325,9 @@ fun AudioRotaryKnob(
                             }
                         }
                         val startValue = currentValue
-                        val first = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
-                        if (first == null) {
-                            val tapped = currentEvent.changes.none { it.pressed || it.isConsumed }
-                            if (tapped) {
+                        when (awaitHoldToGrab(down)) {
+                            GrabOutcome.MOVED -> return@awaitEachGesture // page scrolls, value untouched
+                            GrabOutcome.TAP -> {
                                 val now = System.currentTimeMillis()
                                 if (now - lastTapTimeMs <= 280L) {
                                     lastTapTimeMs = 0L
@@ -336,16 +335,17 @@ fun AudioRotaryKnob(
                                 } else {
                                     lastTapTimeMs = now
                                 }
+                                return@awaitEachGesture
                             }
-                            return@awaitEachGesture
+                            null -> Unit // held: grabbed
                         }
+                        currentHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         val scalePx = size.width * 1.2f
                         fun valueAt(x: Float, y: Float) =
                             snapValue(startValue + ((x - down.position.x) - (y - down.position.y)) / scalePx * span)
                         isDragging = true
                         try {
-                            currentOnValueChange(valueAt(first.position.x, first.position.y))
-                            drag(first.id) { change ->
+                            drag(down.id) { change ->
                                 change.consume()
                                 currentOnValueChange(valueAt(change.position.x, change.position.y))
                             }

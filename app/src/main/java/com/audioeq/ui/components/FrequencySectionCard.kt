@@ -429,19 +429,7 @@ private fun V7VerticalBandSlider(
 
                         // Hold to grab: a finger that moves right away is scrolling; one that rests
                         // ~200 ms on the knob grabs it (with a haptic tick). Lifting early = tap.
-                        val slop = viewConfiguration.touchSlop
-                        val outcome = withTimeoutOrNull(HOLD_TO_GRAB_MS) {
-                            while (true) {
-                                val ev = awaitPointerEvent()
-                                val ch = ev.changes.firstOrNull { it.id == down.id }
-                                if (ch == null || !ch.pressed) return@withTimeoutOrNull GrabOutcome.TAP
-                                if (ch.isConsumed || (ch.position - down.position).getDistance() > slop) {
-                                    return@withTimeoutOrNull GrabOutcome.MOVED
-                                }
-                            }
-                            @Suppress("UNREACHABLE_CODE")
-                            GrabOutcome.MOVED
-                        }
+                        val outcome = awaitHoldToGrab(down)
                         when (outcome) {
                             GrabOutcome.MOVED -> return@awaitEachGesture // leave it to the scrolling list
                             GrabOutcome.TAP -> {
@@ -998,7 +986,3 @@ private fun FitWidthLabel(text: String, color: androidx.compose.ui.graphics.Colo
         )
     }
 }
-
-private const val HOLD_TO_GRAB_MS = 200L
-
-private enum class GrabOutcome { TAP, MOVED }
