@@ -19,7 +19,7 @@ class EqualizerDatabaseHelper(context: Context) :
 
     companion object {
         const val DATABASE_NAME = "audio_eq_studio.db"
-        const val DATABASE_VERSION = 16
+        const val DATABASE_VERSION = 17
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -32,7 +32,8 @@ class EqualizerDatabaseHelper(context: Context) :
                 gains_json TEXT NOT NULL,
                 recommended_preamp_db REAL NOT NULL DEFAULT 0.0,
                 recommended_hp_hz REAL NOT NULL DEFAULT 0.0,
-                created_at INTEGER NOT NULL
+                created_at INTEGER NOT NULL,
+                sound_json TEXT
             )
             """.trimIndent()
         )
@@ -210,6 +211,9 @@ class EqualizerDatabaseHelper(context: Context) :
         }
         if (oldVersion < 15) {
             createHearingProfilesTable(db)
+        }
+        if (oldVersion < 17) {
+            addColumnIfMissing(db, "presets", "sound_json", "TEXT")
         }
         if (oldVersion < 16) {
             addColumnIfMissing(db, "hearing_profiles", "correction_level", "INTEGER NOT NULL DEFAULT 0")
@@ -562,7 +566,7 @@ class EqualizerDatabaseHelper(context: Context) :
         val list = mutableListOf<EqPreset>()
         val db = readableDatabase
         db.rawQuery(
-            "SELECT preset_id, name, is_custom, gains_json, recommended_preamp_db, recommended_hp_hz FROM presets ORDER BY is_custom ASC, created_at ASC",
+            "SELECT preset_id, name, is_custom, gains_json, recommended_preamp_db, recommended_hp_hz, sound_json FROM presets ORDER BY is_custom ASC, created_at ASC",
             null
         ).use { cursor ->
             while (cursor.moveToNext()) {
@@ -572,6 +576,7 @@ class EqualizerDatabaseHelper(context: Context) :
                 val gains = jsonToFloats(cursor.getString(3), 10)
                 val preamp = cursor.getFloat(4)
                 val hp = cursor.getFloat(5)
+                val sound = if (cursor.isNull(6)) null else PresetSoundCodec.fromJson(cursor.getString(6))
                 list.add(
                     EqPreset(
                         id = id,
@@ -579,7 +584,8 @@ class EqualizerDatabaseHelper(context: Context) :
                         gainsDb = gains,
                         isCustom = isCustom,
                         recommendedPreampDb = preamp,
-                        recommendedHighPassHz = hp
+                        recommendedHighPassHz = hp,
+                        sound = sound
                     )
                 )
             }
@@ -597,6 +603,7 @@ class EqualizerDatabaseHelper(context: Context) :
             put("recommended_preamp_db", preset.recommendedPreampDb)
             put("recommended_hp_hz", preset.recommendedHighPassHz)
             put("created_at", System.currentTimeMillis())
+            put("sound_json", preset.sound?.let { PresetSoundCodec.toJson(it) })
         }
         db.insertWithOnConflict("presets", null, values, SQLiteDatabase.CONFLICT_REPLACE)
     }
@@ -608,6 +615,7 @@ class EqualizerDatabaseHelper(context: Context) :
             put("gains_json", floatsToJson(preset.gainsDb))
             put("recommended_preamp_db", preset.recommendedPreampDb)
             put("recommended_hp_hz", preset.recommendedHighPassHz)
+            put("sound_json", preset.sound?.let { PresetSoundCodec.toJson(it) })
         }
         return writableDatabase.update(
             "presets", values, "preset_id = ? AND is_custom = 1", arrayOf(preset.id)

@@ -400,13 +400,49 @@ class EqRepository(context: Context) {
         }
     }
 
+    /** Snapshot of everything a custom preset stores besides the EQ curve. */
+    fun captureCurrentSound(): com.audioeq.model.PresetSound {
+        val p = _currentRouteProfile.value
+        return com.audioeq.model.PresetSound(
+            enhancer = _enhancerConfig.value,
+            tiltBassDb = p.tiltBassDb,
+            tiltTrebleDb = p.tiltTrebleDb,
+            intensity = _deviceIntensity.value,
+            volumeContourEnabled = p.iso226ContourEnabled,
+            levelerEnabled = p.levelerEnabled,
+            levelerStrength = p.levelerStrength,
+            levelerBoostDb = p.levelerBoostDb
+        )
+    }
+
+    /**
+     * Applies the EQ curve and – for custom presets saved with it – the complete sound (audio profile,
+     * enhancers, subwoofer, tone card, loudness leveler). Built-in and old presets only change the curve.
+     */
     fun applyPreset(preset: EqPreset) {
+        val sound = preset.sound
         updateCurrentRouteProfile { current ->
-            current.copy(
+            val withCurve = current.copy(
                 presetId = preset.id,
                 bandGainsDb = preset.gainsDb.take(10),
                 rightBandGainsDb = if (!current.splitLREnabled) preset.gainsDb.take(10) else current.rightBandGainsDb
             )
+            if (sound == null) {
+                withCurve
+            } else {
+                withCurve.copy(
+                    tiltBassDb = sound.tiltBassDb,
+                    tiltTrebleDb = sound.tiltTrebleDb,
+                    iso226ContourEnabled = sound.volumeContourEnabled,
+                    levelerEnabled = sound.levelerEnabled,
+                    levelerStrength = sound.levelerStrength,
+                    levelerBoostDb = sound.levelerBoostDb
+                )
+            }
+        }
+        if (sound != null) {
+            updateEnhancerConfig { sound.enhancer }
+            setDeviceIntensity(sound.intensity)
         }
     }
 
@@ -434,7 +470,8 @@ class EqRepository(context: Context) {
             gainsDb = gainsDb.take(10),
             isCustom = true,
             recommendedPreampDb = preampDb,
-            recommendedHighPassHz = highPassHz
+            recommendedHighPassHz = highPassHz,
+            sound = captureCurrentSound()
         )
         dbHelper.saveCustomPreset(newPreset)
         _presets.value = dbHelper.loadAllPresets()
@@ -458,7 +495,8 @@ class EqRepository(context: Context) {
             name = name?.trim()?.takeIf { it.isNotEmpty() } ?: existing.name,
             gainsDb = gainsDb.take(10),
             recommendedPreampDb = preampDb,
-            recommendedHighPassHz = highPassHz
+            recommendedHighPassHz = highPassHz,
+            sound = captureCurrentSound()
         )
         if (!dbHelper.overwriteCustomPreset(updated)) return false
         _presets.value = dbHelper.loadAllPresets()

@@ -180,7 +180,7 @@ fun SavePresetDialog(
                     color = palette.onSurface
                 )
                 Text(
-                    text = "Enter a new name, or long-press one of your presets to overwrite it with the current curve.",
+                    text = "Saves your whole sound: EQ, audio profile, effects, subwoofer and tone. Enter a new name, or long-press one of your presets to overwrite it.",
                     fontSize = 12.sp,
                     color = palette.onVar
                 )

@@ -203,7 +203,9 @@ data class EqPreset(
     val gainsDb: List<Float>,
     val isCustom: Boolean = false,
     val recommendedPreampDb: Float = 0.0f,
-    val recommendedHighPassHz: Float = 0f
+    val recommendedHighPassHz: Float = 0f,
+    /** complete sound beyond the EQ curve; null for built-in presets and old custom presets */
+    val sound: PresetSound? = null
 ) {
     val gains10Band: List<Float> get() = gainsDb
     val isBuiltIn: Boolean get() = !isCustom
@@ -748,4 +750,19 @@ data class StoredHearingProfile(
     val result: com.audioeq.audio.HearingTestResult,
     /** adaptive mode level: 0 off, 1 gentle, 2 medium, 3 strong */
     val correctionLevel: Int = 0
+)
+
+/**
+ * Everything a custom preset restores besides the 10-band curve. Device- and ear-specific settings
+ * (hearing correction, AutoEq profile, balance, limiter ceiling) are deliberately not part of it.
+ */
+data class PresetSound(
+    val enhancer: com.audioeq.audio.EnhancerConfig,
+    val tiltBassDb: Float,
+    val tiltTrebleDb: Float,
+    val intensity: Float,
+    val volumeContourEnabled: Boolean,
+    val levelerEnabled: Boolean,
+    val levelerStrength: Int,
+    val levelerBoostDb: Float
 )
