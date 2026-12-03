@@ -116,4 +116,27 @@ class LoudnessLevelerTest {
         assertEquals(3, restored.levelerStrength)
         assertEquals(8.5f, restored.levelerBoostDb)
     }
+
+    @Test
+    fun `app sessions before the volume control level like the global mix after it`() {
+        // Legacy: the stage sees the signal after the volume control (here −12 dB).
+        // Shizuku: the stage sees it before; the volume is applied afterwards.
+        val volumeDb = -12f
+        val legacy = LoudnessLeveler.settingsFor(2, 6f)
+        val shizuku = LoudnessLeveler.settingsFor(2, 6f, LoudnessLeveler.volumeOffsetFor(volumeDb))
+        for (sourceDb in listOf(-30f, -18f, -9f, -3f, 0f)) {
+            val heardLegacy = LoudnessLeveler.staticOutputDb(sourceDb + volumeDb, legacy)
+            val heardShizuku = LoudnessLeveler.staticOutputDb(sourceDb, shizuku) + volumeDb
+            assertTrue("source $sourceDb: $heardLegacy vs $heardShizuku", abs(heardLegacy - heardShizuku) < 0.01f)
+        }
+    }
+
+    @Test
+    fun `volume offset is clamped and rounded`() {
+        assertEquals(0f, LoudnessLeveler.volumeOffsetFor(0f))
+        assertEquals(0f, LoudnessLeveler.volumeOffsetFor(Float.NaN))
+        assertEquals(12.5f, LoudnessLeveler.volumeOffsetFor(-12.4f))
+        assertEquals(LoudnessLeveler.MAX_VOLUME_OFFSET_DB, LoudnessLeveler.volumeOffsetFor(Float.NEGATIVE_INFINITY))
+        assertEquals(0f, LoudnessLeveler.volumeOffsetFor(3f))
+    }
 }

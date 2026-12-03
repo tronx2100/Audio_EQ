@@ -1,5 +1,7 @@
 package com.audioeq.audio
 
+import kotlin.math.roundToInt
+
 /**
  * Loudness leveler: lifts quiet sources (radio stations, apps, tracks) towards the level of loud
  * ones, while loud sources stay as they are ("upward" levelling).
@@ -44,10 +46,28 @@ object LoudnessLeveler {
 
     fun clampBoost(boostDb: Float): Float = boostDb.coerceIn(MIN_BOOST_DB, MAX_BOOST_DB)
 
-    fun settingsFor(strength: Int, boostDb: Float = DEFAULT_BOOST_DB): Settings {
+    /** Upper bound for the volume offset: below that the boost is fully on anyway. */
+    const val MAX_VOLUME_OFFSET_DB = 30f
+
+    /**
+     * Converts the media volume (dB, ≤ 0) into the leveler offset (≥ 0, 0.5 dB steps). The global
+     * mix (Legacy) sees the signal after the volume control, app sessions (Shizuku/Root) before it;
+     * with this offset both judge loudness the same way.
+     */
+    fun volumeOffsetFor(volumeDb: Float): Float {
+        if (volumeDb.isNaN()) return 0f
+        val att = (-volumeDb).coerceIn(0f, MAX_VOLUME_OFFSET_DB)
+        return (att * 2f).roundToInt() / 2f
+    }
+
+    /**
+     * [volumeOffsetDb]: attenuation the volume control applies AFTER this stage (app sessions);
+     * 0 for the global mix, which already sees the attenuated signal.
+     */
+    fun settingsFor(strength: Int, boostDb: Float = DEFAULT_BOOST_DB, volumeOffsetDb: Float = 0f): Settings {
         val c = characterFor(strength)
         val g = clampBoost(boostDb)
-        val threshold = -g * c.ratio / (c.ratio - 1f)
+        val threshold = -g * c.ratio / (c.ratio - 1f) + volumeOffsetDb.coerceIn(0f, MAX_VOLUME_OFFSET_DB)
         return Settings(
             // fast attack: no overshoot on transients; long release: calm, no pumping
             attackMs = 2f,

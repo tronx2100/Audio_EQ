@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioDeviceCallback
+import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -271,7 +272,7 @@ class MasterEqEngine(
             when (intent.action) {
                 "android.media.VOLUME_CHANGED_ACTION" -> {
                     val p = latestParams.get()
-                    if (p.iso226Enabled || p.enhancerConfig.subwooferEnabled || p.enhancerConfig.bassEnabled) {
+                    if (p.iso226Enabled || p.enhancerConfig.subwooferEnabled || p.enhancerConfig.bassEnabled || p.levelerEnabled) {
                         scheduleCoalescedUpdate()
                     }
                 }
@@ -1250,6 +1251,25 @@ class MasterEqEngine(
         }
     }
 
+    /** Current attenuation of the media volume control in dB (≥ 0), rounded to 0.5 dB. */
+    @Volatile
+    private var levelerVolumeAttenuationDb: Float = 0f
+
+    private fun musicVolumeAttenuationDb(volIdx: Int): Float {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return 0f
+        return runCatching {
+            val deviceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                audioManager.getAudioDevicesForAttributes(
+                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
+                ).firstOrNull()?.type
+            } else null
+            val db = audioManager.getStreamVolumeDb(
+                AudioManager.STREAM_MUSIC, volIdx, deviceType ?: AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+            )
+            LoudnessLeveler.volumeOffsetFor(db)
+        }.getOrDefault(0f)
+    }
+
     private fun applyParamsOnWorker(params: EngineRenderParams) {
         val isSuspended = usbBitPerfectActive || params.hearingTestBypass
         val effectiveEnabled = params.masterEnabled && !isSuspended
@@ -1264,6 +1284,8 @@ class MasterEqEngine(
         } catch (_: Exception) {
             15
         }
+
+        levelerVolumeAttenuationDb = if (params.levelerEnabled) musicVolumeAttenuationDb(volIdx) else 0f
 
         val activeRoute = try {
             detectCurrentRoute(audioManager)
@@ -1935,7 +1957,11 @@ class MasterEqEngine(
                 // Loudness leveler re-tunes the final limiter stage into a slow linked compressor
                 // with make-up gain (see LoudnessLeveler). Off = limiter exactly as before.
                 val levelerActive = sessionEnabled && params.levelerEnabled
-                val leveler = LoudnessLeveler.settingsFor(params.levelerStrength, params.levelerBoostDb)
+                // App sessions (Shizuku/Root) see the signal BEFORE the volume control, the global
+                // mix (session 0) after it. Shift the leveler by the current volume attenuation so it
+                // judges "quiet" the same way in both modes.
+                val levelerVolumeOffsetDb = if (sid != 0) levelerVolumeAttenuationDb else 0f
+                val leveler = LoudnessLeveler.settingsFor(params.levelerStrength, params.levelerBoostDb, levelerVolumeOffsetDb)
                 val limActive = sessionEnabled && (levelerActive || params.limiterEnabled || intentionalBassLiftActive || isLegacyMode)
                 val limAttackMs = if (levelerActive) leveler.attackMs else 1.0f
                 val limReleaseMs = when {
@@ -1953,12 +1979,11 @@ class MasterEqEngine(
                 }
                 val limCeilingDb = if (levelerActive) leveler.thresholdDb else effectiveLimiterCeilingDb
                 val limPostGainDb = if (levelerActive) leveler.postGainDb else 0.0f
-                val limKey = (if (limActive) 1 else 0) * 10000 +
-                    (if (isLegacyMode) 100000 else 0) +
-                    (if (levelerActive) 1_000_000 * params.levelerStrength.coerceIn(1, 3) else 0) +
-                    (if (hearingActive && !levelerActive) 50_000_000 else 0) +
-                    (if (levelerActive) ((leveler.postGainDb + 20f) * 1000f).roundToInt() * 10 else 0) +
-                    (limCeilingDb * 100f).roundToInt()
+                val limKey = listOf(
+                    limActive, isLegacyMode, levelerActive, params.levelerStrength, hearingActive,
+                    (limPostGainDb * 1000f).roundToInt(), (limCeilingDb * 100f).roundToInt(),
+                    limRatio, limReleaseMs
+                ).hashCode()
                 if (lastAppliedLimiterKey[sid] != limKey) {
                     val lim = DynamicsProcessing.Limiter(
                         true,
