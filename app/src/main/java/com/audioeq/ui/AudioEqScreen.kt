@@ -190,7 +190,6 @@ fun AudioEqScreen(
                         intensity = uiState.intensity,
                         volumeContourEnabled = uiState.iso226Enabled,
                         levelerEnabled = uiState.levelerEnabled,
-                        levelerStrength = uiState.levelerStrength,
                         levelerBoostDb = uiState.levelerBoostDb,
                         levelerAvailable = uiState.diagnostics.dynamicsProcessingSupported,
                         useKnobs = uiState.useKnobs,
@@ -200,7 +199,6 @@ fun AudioEqScreen(
                         onIntensityChange = viewModel::setIntensity,
                         onToggleVolumeContour = viewModel::setIso226Enabled,
                         onToggleLeveler = viewModel::setLevelerEnabled,
-                        onSelectLevelerStrength = viewModel::setLevelerStrength,
                         onLevelerBoostChange = viewModel::setLevelerBoostDb,
                         onToggleDeepBass = viewModel::setDeepBassEnabled
                     )

@@ -525,7 +525,6 @@ fun ToneCard(
     intensity: Float,
     volumeContourEnabled: Boolean,
     levelerEnabled: Boolean = false,
-    levelerStrength: Int = 2,
     levelerBoostDb: Float = 6f,
     levelerAvailable: Boolean = true,
     useKnobs: Boolean = false,
@@ -535,7 +534,6 @@ fun ToneCard(
     onIntensityChange: (Float) -> Unit,
     onToggleVolumeContour: (Boolean) -> Unit,
     onToggleLeveler: (Boolean) -> Unit = {},
-    onSelectLevelerStrength: (Int) -> Unit = {},
     onLevelerBoostChange: (Float) -> Unit = {},
     onToggleDeepBass: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
@@ -727,17 +725,6 @@ fun ToneCard(
             )
             AnimatedVisibility(visible = levelerEnabled && levelerAvailable) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    V7SegmentedRow(
-                        options = listOf(
-                            1 to "Gentle",
-                            2 to "Normal",
-                            3 to "Strong"
-                        ),
-                        selectedValue = levelerStrength.coerceIn(1, 3),
-                        enabled = masterEnabled,
-                        onSelect = onSelectLevelerStrength,
-                        modifier = Modifier.testTag("loudness_leveler_strength_row")
-                    )
                     val boost = com.audioeq.audio.LoudnessLeveler.clampBoost(levelerBoostDb)
                     AudioTrackSlider(
                         label = "Boost for quiet sources",

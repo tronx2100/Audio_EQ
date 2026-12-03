@@ -14,14 +14,12 @@ import kotlin.math.roundToInt
  *
  * Below T (quiet sources) the signal is raised by the full boost, above T the gain fades out until
  * it reaches 0 dB at full scale. Loud, already mastered radio therefore keeps its level, quiet
- * stations get louder. Above 0 dBFS the stage is at least as strict as the original 4:1 limiter (ratios 4, 5, 7).
+ * stations get louder. Above 0 dBFS the stage is stricter than the original 4:1 limiter (5:1).
+ *
+ * Earlier versions offered three strengths (ratio 4/5/7); they differed by less than 0.5 dB and
+ * were removed. The stored `levelerStrength` value is kept for compatibility but ignored.
  */
 object LoudnessLeveler {
-
-    const val STRENGTH_GENTLE = 1
-    const val STRENGTH_NORMAL = 2
-    const val STRENGTH_STRONG = 3
-    const val DEFAULT_STRENGTH = STRENGTH_NORMAL
 
     const val MIN_BOOST_DB = 0f
     const val MAX_BOOST_DB = 12f
@@ -35,14 +33,8 @@ object LoudnessLeveler {
         val postGainDb: Float
     )
 
-    private data class Character(val ratio: Float, val releaseMs: Float)
-
-    /** Strength = how sharply the boost fades out towards loud material, plus how calmly it rides. */
-    private fun characterFor(strength: Int): Character = when (strength.coerceIn(STRENGTH_GENTLE, STRENGTH_STRONG)) {
-        STRENGTH_GENTLE -> Character(ratio = 4f, releaseMs = 2000f)
-        STRENGTH_STRONG -> Character(ratio = 7f, releaseMs = 1200f)
-        else -> Character(ratio = 5f, releaseMs = 1500f)
-    }
+    private const val RATIO = 5f
+    private const val RELEASE_MS = 1500f
 
     fun clampBoost(boostDb: Float): Float = boostDb.coerceIn(MIN_BOOST_DB, MAX_BOOST_DB)
 
@@ -50,9 +42,8 @@ object LoudnessLeveler {
     const val MAX_VOLUME_OFFSET_DB = 30f
 
     /**
-     * Converts the media volume (dB, ≤ 0) into the leveler offset (≥ 0, 0.5 dB steps). The global
-     * mix (Legacy) sees the signal after the volume control, app sessions (Shizuku/Root) before it;
-     * with this offset both judge loudness the same way.
+     * Converts the media volume (dB, ≤ 0) into its attenuation (≥ 0, 0.5 dB steps). The global mix
+     * (Legacy) sees the signal after the volume control, app sessions (Shizuku/Root) before it.
      */
     fun volumeOffsetFor(volumeDb: Float): Float {
         if (volumeDb.isNaN()) return 0f
@@ -61,18 +52,18 @@ object LoudnessLeveler {
     }
 
     /**
-     * [volumeOffsetDb]: attenuation the volume control applies AFTER this stage (app sessions);
-     * 0 for the global mix, which already sees the attenuated signal.
+     * [volumeOffsetDb]: shift of the threshold. 0 for app sessions (they see the source level);
+     * minus the volume attenuation for the global mix, which sees the already attenuated signal.
+     * Both then judge the source level the same way.
      */
-    fun settingsFor(strength: Int, boostDb: Float = DEFAULT_BOOST_DB, volumeOffsetDb: Float = 0f): Settings {
-        val c = characterFor(strength)
+    fun settingsFor(boostDb: Float = DEFAULT_BOOST_DB, volumeOffsetDb: Float = 0f): Settings {
         val g = clampBoost(boostDb)
-        val threshold = -g * c.ratio / (c.ratio - 1f) + volumeOffsetDb.coerceIn(0f, MAX_VOLUME_OFFSET_DB)
+        val threshold = -g * RATIO / (RATIO - 1f) + volumeOffsetDb.coerceIn(-MAX_VOLUME_OFFSET_DB, MAX_VOLUME_OFFSET_DB)
         return Settings(
             // fast attack: no overshoot on transients; long release: calm, no pumping
             attackMs = 2f,
-            releaseMs = c.releaseMs,
-            ratio = c.ratio,
+            releaseMs = RELEASE_MS,
+            ratio = RATIO,
             thresholdDb = threshold,
             postGainDb = g
         )

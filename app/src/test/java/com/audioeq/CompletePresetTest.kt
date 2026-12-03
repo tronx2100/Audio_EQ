@@ -42,7 +42,7 @@ class CompletePresetTest {
             )
         }
         updateCurrentRouteProfile {
-            it.copy(tiltBassDb = 2f, tiltTrebleDb = 1f, iso226ContourEnabled = true, levelerEnabled = true, levelerStrength = 1, levelerBoostDb = 4f)
+            it.copy(tiltBassDb = 2f, tiltTrebleDb = 1f, iso226ContourEnabled = true, levelerEnabled = true, levelerBoostDb = 4f)
         }
         setDeviceIntensity(1.3f)
     }

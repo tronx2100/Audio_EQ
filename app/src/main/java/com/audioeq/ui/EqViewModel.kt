@@ -73,7 +73,6 @@ data class EqUiState(
     val highPassHz: Float = 0f,
     val iso226Enabled: Boolean = false,
     val levelerEnabled: Boolean = false,
-    val levelerStrength: Int = 2,
     val levelerBoostDb: Float = 6f,
     val targetCurve: Int = 0,
     val midSideWidth: Float = 1.0f,
@@ -484,7 +483,6 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
             highPassHz = p1.profile.subBassHighPassHz,
             iso226Enabled = p1.profile.iso226ContourEnabled,
             levelerEnabled = p1.profile.levelerEnabled,
-            levelerStrength = p1.profile.levelerStrength,
             levelerBoostDb = p1.profile.levelerBoostDb,
             targetCurve = p1.profile.targetCurve,
             midSideWidth = p1.profile.midSideWidth,
@@ -619,7 +617,6 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
                     subBassHighPassHz = state.highPassHz,
                     iso226ContourEnabled = state.iso226Enabled,
                     levelerEnabled = state.levelerEnabled,
-                    levelerStrength = state.levelerStrength,
                     levelerBoostDb = state.levelerBoostDb,
                     midSideWidth = state.midSideWidth,
                     vocalPresenceBoost = state.vocalPresenceBoost,
@@ -1791,11 +1788,6 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setLevelerEnabled(enabled: Boolean) {
         repository.updateCurrentRouteProfile { it.copy(levelerEnabled = enabled) }
-    }
-
-    fun setLevelerStrength(strength: Int) {
-        val s = strength.coerceIn(1, 3)
-        repository.updateCurrentRouteProfile { it.copy(levelerStrength = s) }
     }
 
     fun setLevelerBoostDb(trimDb: Float) {

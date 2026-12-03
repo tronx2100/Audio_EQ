@@ -18,26 +18,21 @@ import kotlin.math.abs
 @Config(sdk = [36])
 class LoudnessLevelerTest {
 
-    private val strengths = listOf(
-        LoudnessLeveler.STRENGTH_GENTLE,
-        LoudnessLeveler.STRENGTH_NORMAL,
-        LoudnessLeveler.STRENGTH_STRONG
-    )
     private val boosts = listOf(0f, 3f, 6f, 9f, 12f)
 
     @Test
     fun `loud full-scale sources keep their level`() {
-        for (st in strengths) for (b in boosts) {
-            val s = LoudnessLeveler.settingsFor(st, b)
+        for (b in boosts) {
+            val s = LoudnessLeveler.settingsFor(b)
             val out = LoudnessLeveler.staticOutputDb(0f, s)
-            assertTrue("strength $st boost $b: 0 dBFS -> $out", abs(out) < 0.01f)
+            assertTrue("boost $b: 0 dBFS -> $out", abs(out) < 0.01f)
         }
     }
 
     @Test
     fun `quiet sources are lifted by the chosen boost`() {
-        for (st in strengths) for (b in boosts) {
-            val s = LoudnessLeveler.settingsFor(st, b)
+        for (b in boosts) {
+            val s = LoudnessLeveler.settingsFor(b)
             // a source well below the threshold gets the full boost
             val quiet = s.thresholdDb - 6f
             assertEquals(quiet + b, LoudnessLeveler.staticOutputDb(quiet, s), 0.01f)
@@ -47,12 +42,12 @@ class LoudnessLevelerTest {
     @Test
     fun `gain never goes negative below full scale`() {
         // the leveler must never make anything quieter (that was the bug with the first design)
-        for (st in strengths) for (b in boosts) {
-            val s = LoudnessLeveler.settingsFor(st, b)
+        for (b in boosts) {
+            val s = LoudnessLeveler.settingsFor(b)
             var level = -60f
             while (level <= 0f) {
                 assertTrue(
-                    "strength $st boost $b at $level dBFS",
+                    "boost $b at $level dBFS",
                     LoudnessLeveler.staticOutputDb(level, s) >= level - 0.01f
                 )
                 level += 0.5f
@@ -63,7 +58,7 @@ class LoudnessLevelerTest {
     @Test
     fun `shrinks the gap between a quiet and a loud station`() {
         // radio peaks: loud station ~ -1 dBFS, quiet station ~ -9 dBFS
-        val s = LoudnessLeveler.settingsFor(LoudnessLeveler.STRENGTH_NORMAL, 6f)
+        val s = LoudnessLeveler.settingsFor(6f)
         val gap = LoudnessLeveler.staticOutputDb(-1f, s) - LoudnessLeveler.staticOutputDb(-9f, s)
         assertTrue("gap $gap should be ~3 dB instead of 8 dB", gap < 3.5f)
     }
@@ -72,21 +67,20 @@ class LoudnessLevelerTest {
     fun `above full scale it is not worse than the original 4-to-1 limiter`() {
         // original limiter: ceiling -0.2 dB, ratio 4
         fun original(inDb: Float) = if (inDb > -0.2f) -0.2f + (inDb + 0.2f) / 4f else inDb
-        for (st in strengths) for (b in boosts) {
-            val s = LoudnessLeveler.settingsFor(st, b)
+        for (b in boosts) {
+            val s = LoudnessLeveler.settingsFor(b)
             for (inDb in listOf(1f, 3f, 6f)) {
                 val out = LoudnessLeveler.staticOutputDb(inDb, s)
-                assertTrue("strength $st boost $b at +$inDb: $out", out <= original(inDb) + 0.25f)
+                assertTrue("boost $b at +$inDb: $out", out <= original(inDb) + 0.25f)
             }
         }
     }
 
     @Test
-    fun `boost and strength are clamped`() {
+    fun `boost is clamped`() {
         assertEquals(0f, LoudnessLeveler.clampBoost(-5f))
         assertEquals(12f, LoudnessLeveler.clampBoost(40f))
-        assertEquals(LoudnessLeveler.settingsFor(1, 6f), LoudnessLeveler.settingsFor(-5, 6f))
-        assertEquals(LoudnessLeveler.settingsFor(3, 6f), LoudnessLeveler.settingsFor(99, 6f))
+        assertEquals(LoudnessLeveler.settingsFor(12f), LoudnessLeveler.settingsFor(99f))
     }
 
     @Test
@@ -99,11 +93,10 @@ class LoudnessLevelerTest {
         val initial = repo.currentRouteProfile.value
         assertFalse("off by default", initial.levelerEnabled)
         assertEquals(6f, initial.levelerBoostDb)
-        repo.updateCurrentRouteProfile { it.copy(levelerEnabled = true, levelerStrength = 3, levelerBoostDb = 8.5f) }
+        repo.updateCurrentRouteProfile { it.copy(levelerEnabled = true, levelerBoostDb = 8.5f) }
 
         val reloaded = EqRepository(context).currentRouteProfile.value
         assertTrue(reloaded.levelerEnabled)
-        assertEquals(3, reloaded.levelerStrength)
         assertEquals(8.5f, reloaded.levelerBoostDb)
 
         val backup = repo.exportSettingsJson("test")
@@ -113,7 +106,6 @@ class LoudnessLevelerTest {
         fresh.importSettingsJson(backup)
         val restored = EqRepository(context).currentRouteProfile.value
         assertTrue(restored.levelerEnabled)
-        assertEquals(3, restored.levelerStrength)
         assertEquals(8.5f, restored.levelerBoostDb)
     }
 
@@ -122,8 +114,8 @@ class LoudnessLevelerTest {
         // Legacy: the stage sees the signal after the volume control (here −12 dB).
         // Shizuku: the stage sees it before; the volume is applied afterwards.
         val volumeDb = -12f
-        val legacy = LoudnessLeveler.settingsFor(2, 6f)
-        val shizuku = LoudnessLeveler.settingsFor(2, 6f, LoudnessLeveler.volumeOffsetFor(volumeDb))
+        val legacy = LoudnessLeveler.settingsFor(6f, -LoudnessLeveler.volumeOffsetFor(volumeDb))
+        val shizuku = LoudnessLeveler.settingsFor(6f)
         for (sourceDb in listOf(-30f, -18f, -9f, -3f, 0f)) {
             val heardLegacy = LoudnessLeveler.staticOutputDb(sourceDb + volumeDb, legacy)
             val heardShizuku = LoudnessLeveler.staticOutputDb(sourceDb, shizuku) + volumeDb

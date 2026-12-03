@@ -54,7 +54,6 @@ data class EngineRenderParams(
     /** Transient: all effects off while the hearing test plays its tones (never persisted). */
     val hearingTestBypass: Boolean = false,
     val levelerEnabled: Boolean = false,
-    val levelerStrength: Int = LoudnessLeveler.DEFAULT_STRENGTH,
     val levelerBoostDb: Float = LoudnessLeveler.DEFAULT_BOOST_DB,
     val headphoneProfile: HeadphoneProfile? = null,
     val headphoneStrength: Double = 0.8,
@@ -1958,10 +1957,11 @@ class MasterEqEngine(
                 // with make-up gain (see LoudnessLeveler). Off = limiter exactly as before.
                 val levelerActive = sessionEnabled && params.levelerEnabled
                 // App sessions (Shizuku/Root) see the signal BEFORE the volume control, the global
-                // mix (session 0) after it. Shift the leveler by the current volume attenuation so it
-                // judges "quiet" the same way in both modes.
-                val levelerVolumeOffsetDb = if (sid != 0) levelerVolumeAttenuationDb else 0f
-                val leveler = LoudnessLeveler.settingsFor(params.levelerStrength, params.levelerBoostDb, levelerVolumeOffsetDb)
+                // mix (session 0) after it. The leveler must judge the SOURCE level (otherwise every
+                // station looks "quiet" at normal volume and just gets the full boost): for the global
+                // mix the threshold moves down by the current volume attenuation.
+                val levelerVolumeOffsetDb = if (sid == 0) -levelerVolumeAttenuationDb else 0f
+                val leveler = LoudnessLeveler.settingsFor(params.levelerBoostDb, levelerVolumeOffsetDb)
                 val limActive = sessionEnabled && (levelerActive || params.limiterEnabled || intentionalBassLiftActive || isLegacyMode)
                 val limAttackMs = if (levelerActive) leveler.attackMs else 1.0f
                 val limReleaseMs = when {
@@ -1980,7 +1980,7 @@ class MasterEqEngine(
                 val limCeilingDb = if (levelerActive) leveler.thresholdDb else effectiveLimiterCeilingDb
                 val limPostGainDb = if (levelerActive) leveler.postGainDb else 0.0f
                 val limKey = listOf(
-                    limActive, isLegacyMode, levelerActive, params.levelerStrength, hearingActive,
+                    limActive, isLegacyMode, levelerActive, hearingActive,
                     (limPostGainDb * 1000f).roundToInt(), (limCeilingDb * 100f).roundToInt(),
                     limRatio, limReleaseMs
                 ).hashCode()
