@@ -131,6 +131,7 @@ class MasterEqEngine(
     private val loudnessSessions = ConcurrentHashMap<Int, LoudnessEnhancer>()
     private val virtualizerSessions = ConcurrentHashMap<Int, Virtualizer>()
     private val reverbSessions = ConcurrentHashMap<Int, android.media.audiofx.PresetReverb>()
+    private val ROOM_REARM_DELAY_MS = 600L
     private val lastAppliedRoomKey = ConcurrentHashMap<Int, Int>()
     /** sessions where the insert reverb could not be created – not retried on every update */
     private val reverbUnavailable = ConcurrentHashMap.newKeySet<Int>()
@@ -2080,44 +2081,54 @@ class MasterEqEngine(
             }
         }
 
-        // "Room" reverb (insert preset reverb: small/medium/large room), created lazily only while on
+        // "Room" reverb (insert preset reverb, small room). The insert reverb is fragile: a freshly
+        // attached one stays silent although it reports "enabled", and once switched off it does
+        // not reliably come back. So: created fresh every time it turns on, re-armed (off/on) once
+        // the session runs, and released completely when it turns off.
         val roomStep = RoomReverb.stepFor(cfg.roomAmount)
         val wantRoom = roomStep != RoomReverb.OFF && effectiveEnabled
-        if (wantRoom) {
-            for (sid in dpSessions.keys + eqSessions.keys) {
-                if (!resolveSessionEnabled(sid) || reverbSessions.containsKey(sid) || sid in reverbUnavailable) continue
-                val fx = RoomReverb.create(sid)
-                if (fx != null) reverbSessions[sid] = fx else reverbUnavailable += sid
-            }
+        fun roomOn(sid: Int): Boolean {
+            // the global mix also carries navigation prompts, calls and notifications: no room on
+            // spoken directions or voices, only on music
+            val voiceOnMix = sid == 0 && MusicAppTracker.voicePromptActive
+            return wantRoom && resolveSessionEnabled(sid) && !voiceOnMix
         }
         for ((sid, existing) in reverbSessions) {
-            try {
-                // the global mix also carries navigation prompts, calls and notifications: no room
-                // on spoken directions or voices, only on music
-                val voiceOnMix = sid == 0 && MusicAppTracker.voicePromptActive
-                val on = wantRoom && resolveSessionEnabled(sid) && !voiceOnMix
-                val key = if (on) roomStep else -1
-                val previous = lastAppliedRoomKey[sid]
-                if (previous == key) continue
-                var rv = existing
-                // The insert preset reverb keeps the first preset it gets and ignores later changes:
-                // switching between rooms therefore re-creates it with the new room.
-                if (on && previous != null && previous > 0 && previous != key) {
-                    runCatching { rv.enabled = false; rv.release() }
-                    val fresh = RoomReverb.create(sid)
-                    if (fresh == null) {
-                        reverbSessions.remove(sid)
-                        lastAppliedRoomKey.remove(sid)
-                        continue
-                    }
-                    reverbSessions[sid] = fresh
-                    rv = fresh
+            if (roomOn(sid) && lastAppliedRoomKey[sid] == roomStep) continue
+            if (!roomOn(sid) || lastAppliedRoomKey[sid] != null) {
+                runCatching { existing.enabled = false; existing.release() }
+                reverbSessions.remove(sid)
+                lastAppliedRoomKey.remove(sid)
+                android.util.Log.i("AudioEqRoom", "session $sid room released")
+            }
+        }
+        if (wantRoom) {
+            for (sid in dpSessions.keys + eqSessions.keys) {
+                if (!roomOn(sid) || reverbSessions.containsKey(sid) || sid in reverbUnavailable) continue
+                val rv = RoomReverb.create(sid)
+                if (rv == null) {
+                    reverbUnavailable += sid
+                    continue
                 }
-                lastAppliedRoomKey[sid] = key
-                if (on) RoomReverb.apply(rv, roomStep)
-                if (rv.enabled != on) rv.enabled = on
-                android.util.Log.i("AudioEqRoom", "session $sid room step=$roomStep on=$on preset=${runCatching { rv.preset }.getOrNull()}")
-            } catch (_: Throwable) {
+                reverbSessions[sid] = rv
+                lastAppliedRoomKey[sid] = roomStep
+                try {
+                    RoomReverb.apply(rv, roomStep)
+                    rv.enabled = true
+                } catch (_: Throwable) {
+                }
+                val key = roomStep
+                dspHandler.postDelayed({
+                    if (reverbSessions[sid] === rv && lastAppliedRoomKey[sid] == key) {
+                        runCatching {
+                            rv.enabled = false
+                            RoomReverb.apply(rv, key)
+                            rv.enabled = true
+                        }
+                        android.util.Log.i("AudioEqRoom", "session $sid room re-armed")
+                    }
+                }, ROOM_REARM_DELAY_MS)
+                android.util.Log.i("AudioEqRoom", "session $sid room created step=$roomStep")
             }
         }
 
