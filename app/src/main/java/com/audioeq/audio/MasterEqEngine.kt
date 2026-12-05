@@ -515,6 +515,8 @@ class MasterEqEngine(
     }
 
     private fun isPrivilegedMix0FallbackAllowed(params: EngineRenderParams): Boolean {
+        // the global mix would also carry the excluded apps
+        if (MusicAppTracker.excludedMusicPackages.value.isNotEmpty()) return false
         if (!params.musicOnlyTracking) return true
         return MusicAppTracker.selectedMusicPackages.value.isEmpty()
     }
@@ -543,7 +545,9 @@ class MasterEqEngine(
             } else {
                 val nonZeroKnown = knownSessions.filter { it > 0 }
                 val hasControlledNonZero = nonZeroKnown.any { hasControlOnSession(it) }
-                if (hasControlledNonZero || !isAnyMediaActivelyPlaying() || !isPrivilegedMix0FallbackAllowed(params)) {
+                if (hasControlledNonZero || !isAnyMediaActivelyPlaying() || !isPrivilegedMix0FallbackAllowed(params) ||
+                    !MusicAppTracker.hasAllowedActivePlayback(context)
+                ) {
                     privilegedMix0FallbackActive = false
                     knownSessions.remove(0)
                     detachSessionInternal(0)
@@ -657,9 +661,12 @@ class MasterEqEngine(
 
                 val controllableNonZero = nonZeroSids.filter { hasControlOnSession(it) }
                 val playing = isAnyMediaActivelyPlaying()
+                // only fall back to the global mix for a playback we may process (not a WhatsApp
+                // voice note or a navigation prompt that happens to play without a music app)
                 val enableExclusiveMix0 = isPrivilegedMix0FallbackAllowed(params) &&
                     controllableNonZero.isEmpty() &&
-                    playing
+                    playing &&
+                    MusicAppTracker.hasAllowedActivePlayback(context)
 
                 if (enableExclusiveMix0) {
                     for (sid in nonZeroSids) {
@@ -2042,7 +2049,10 @@ class MasterEqEngine(
         for ((sid, virt) in virtualizerSessions) {
             try {
                 val sessionEnabled = resolveSessionEnabled(sid)
-                val wantVirt = sessionEnabled && virtStrength > 0
+                // the global mix also carries navigation prompts and calls: 3D surround makes voices
+                // sound hollow and reverberant, so it pauses while such a voice is playing
+                val voiceOnMix = sid == 0 && MusicAppTracker.voicePromptActive
+                val wantVirt = sessionEnabled && virtStrength > 0 && !voiceOnMix
                 val virtKey = (if (wantVirt) virtStrength else -1) * 10 + (if (isSpeakerRoute) 1 else 0)
                 if (lastAppliedVirtKey[sid] == virtKey) continue
                 lastAppliedVirtKey[sid] = virtKey
@@ -2082,7 +2092,10 @@ class MasterEqEngine(
         }
         for ((sid, existing) in reverbSessions) {
             try {
-                val on = wantRoom && resolveSessionEnabled(sid)
+                // the global mix also carries navigation prompts, calls and notifications: no room
+                // on spoken directions or voices, only on music
+                val voiceOnMix = sid == 0 && MusicAppTracker.voicePromptActive
+                val on = wantRoom && resolveSessionEnabled(sid) && !voiceOnMix
                 val key = if (on) roomStep else -1
                 val previous = lastAppliedRoomKey[sid]
                 if (previous == key) continue

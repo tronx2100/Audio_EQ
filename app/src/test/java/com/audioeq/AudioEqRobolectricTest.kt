@@ -611,9 +611,19 @@ class AudioEqRobolectricTest {
             audioDumpsys = null,
             flingerDumpsys = flingerDump
         )
-        assertEquals(listOf(2448545), parsed.map { it.sessionId })
+        // the owner of these tracks is unknown (no uid): no guessing any more – a media notification
+        // of some app is no proof (that is how navigation voices and WhatsApp videos got music effects)
+        assertTrue("unknown owners must not be guessed: $parsed", parsed.isEmpty())
 
-        com.audioeq.audio.MusicAppTracker.updatePrivilegedMusicSessions(context, parsed)
+        val live = listOf(
+            com.audioeq.audio.TrackedMusicSession(
+                sessionId = 2448545,
+                packageName = "app.morphe.android.youtube",
+                appLabel = "YouTube",
+                source = "ADB/Root Audio"
+            )
+        )
+        com.audioeq.audio.MusicAppTracker.updatePrivilegedMusicSessions(context, live)
         val finalSummary = com.audioeq.audio.MusicAppTracker.trackedSessionsSummary.value
         assertTrue("Final summary must show latest active session #2448545: $finalSummary", finalSummary.contains("#2448545"))
         org.junit.Assert.assertFalse("Final summary must exclude inactive session #2448305: $finalSummary", finalSummary.contains("2448305"))
@@ -759,7 +769,18 @@ class AudioEqRobolectricTest {
             com.audioeq.audio.MusicAppTracker.setSelectedMusicPackages(emptySet())
             engine.syncDiscoveredSessions(emptyList())
             assertTrue(
-                "Clearing selected apps must allow Global Mix 0 fallback when media is playing",
+                "A non-music app (social/messenger) alone must never pull the effects onto the global mix",
+                waitUntil { !engine.isPrivilegedMix0FallbackActive() && !engine.getActiveSessionIds().contains(0) }
+            )
+
+            com.audioeq.audio.MusicAppTracker.updateNotificationMediaPackages(
+                context = context,
+                packages = setOf("com.spotify.music"),
+                playing = true
+            )
+            engine.syncDiscoveredSessions(emptyList())
+            assertTrue(
+                "Clearing selected apps must allow Global Mix 0 fallback when a music app is playing",
                 waitUntil { engine.isPrivilegedMix0FallbackActive() && engine.getActiveSessionIds().contains(0) }
             )
         } finally {

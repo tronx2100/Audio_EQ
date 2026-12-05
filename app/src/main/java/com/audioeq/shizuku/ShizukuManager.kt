@@ -323,7 +323,10 @@ object ShizukuManager {
             if (s.sessionId > 0 && s.packageName != ctx?.packageName) discoveredIds.add(s.sessionId)
         }
 
-        if (!musicOnly || discoveredIds.isEmpty()) {
+        // Grabbing every playing session regardless of its app only when "music apps only" is off.
+        // It used to run whenever no music app was found – which put the effects on blacklisted
+        // apps, navigation voices and WhatsApp videos.
+        if (!musicOnly) {
             val activeAudioPart = audioOutput.orEmpty().let { raw ->
                 val idx = listOf(
                     raw.indexOf("audio event log", ignoreCase = true),

@@ -110,7 +110,7 @@ data class EqUiState(
     val transientMode: Boolean = false,
     val usbBitPerfectEnabled: Boolean = false,
     val musicOnlyTrackingEnabled: Boolean = true,
-    val selectedMusicPackages: Set<String> = emptySet(),
+    val excludedPackages: Set<String> = emptySet(),
     val legacyGlobalMixMode: LegacyGlobalMixMode = LegacyGlobalMixMode.AUTO,
     val themeMode: String = "light",
     val seedHex: String = "#9A3412",
@@ -283,7 +283,7 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private val flow3A = combine(
-        repository.selectedMusicPackages,
+        repository.excludedPackages,
         repository.compatibility10Band,
         repository.transientMode,
         repository.usbBitPerfectEnabled,
@@ -304,7 +304,7 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
 
     private val flowP3 = combine(flow3A, flow3B, repository.stftFrameDurationMs) { a, b, stftMs ->
         PartialUiState3(
-            selectedMusicPackages = a.selectedMusicPackages,
+            excludedPackages = a.excludedPackages,
             compatibility10Band = a.compatibility10Band,
             transientMode = a.transientMode,
             usbBitPerfectEnabled = a.usbBitPerfectEnabled,
@@ -520,7 +520,7 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
             transientMode = p3.transientMode,
             usbBitPerfectEnabled = p3.usbBitPerfectEnabled,
             musicOnlyTrackingEnabled = p3.musicOnlyTrackingEnabled,
-            selectedMusicPackages = p3.selectedMusicPackages,
+            excludedPackages = p3.excludedPackages,
             legacyGlobalMixMode = p3.legacyGlobalMixMode,
             themeMode = p3.themeMode,
             seedHex = p3.seedHex,
@@ -1492,26 +1492,24 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun toggleMusicPackage(pkg: String) {
-        repository.toggleMusicPackage(pkg)
+    fun toggleExcludedPackage(pkg: String) {
+        repository.toggleExcludedPackage(pkg)
         engineController.triggerImmediateSessionSync()
     }
 
-    fun addCustomMusicPackage(pkg: String) {
+    fun addExcludedPackage(pkg: String) {
         val trimmed = pkg.trim().lowercase()
         if (trimmed.isNotEmpty()) {
-            val current = repository.selectedMusicPackages.value.toMutableSet()
-            current.add(trimmed)
-            repository.setSelectedMusicPackages(current)
+            repository.setExcludedPackages(repository.excludedPackages.value + trimmed)
             engineController.triggerImmediateSessionSync()
-            _statusBanner.value = "Added $trimmed to music packages whitelist"
+            _statusBanner.value = "Excluded $trimmed"
         }
     }
 
-    fun clearSelectedMusicPackages() {
-        repository.clearSelectedMusicPackages()
+    fun clearExcludedPackages() {
+        repository.clearExcludedPackages()
         engineController.triggerImmediateSessionSync()
-        _statusBanner.value = "Music filter cleared — auto-detecting all media players"
+        _statusBanner.value = "No app excluded any more"
     }
 
     fun setLegacyGlobalMixMode(mode: LegacyGlobalMixMode) {
@@ -1849,7 +1847,7 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     private data class Intermediate3A(
-        val selectedMusicPackages: Set<String>,
+        val excludedPackages: Set<String>,
         val compatibility10Band: Boolean,
         val transientMode: Boolean,
         val usbBitPerfectEnabled: Boolean,
@@ -1926,7 +1924,7 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     private data class PartialUiState3(
-        val selectedMusicPackages: Set<String>,
+        val excludedPackages: Set<String>,
         val compatibility10Band: Boolean,
         val transientMode: Boolean,
         val usbBitPerfectEnabled: Boolean,

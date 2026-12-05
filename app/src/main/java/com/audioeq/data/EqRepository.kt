@@ -62,8 +62,11 @@ class EqRepository(context: Context) {
     )
     val rootWarningAccepted: StateFlow<Boolean> = _rootWarningAccepted.asStateFlow()
 
-    private val _selectedMusicPackages = MutableStateFlow<Set<String>>(loadSelectedMusicPackages())
-    val selectedMusicPackages: StateFlow<Set<String>> = _selectedMusicPackages.asStateFlow()
+    /** Blacklist: ticked apps never get effects. */
+    private val _excludedPackages = MutableStateFlow<Set<String>>(
+        prefs.getStringSet(KEY_BLACKLISTED_PACKAGES, emptySet())?.toSet() ?: emptySet()
+    )
+    val excludedPackages: StateFlow<Set<String>> = _excludedPackages.asStateFlow()
 
     private val _compatibility10Band = MutableStateFlow(
         prefs.getBoolean(KEY_COMPAT_10_BAND, false)
@@ -124,14 +127,27 @@ class EqRepository(context: Context) {
     private val prefChangeListener = SharedPreferences.OnSharedPreferenceChangeListener { sp, key ->
         when (key) {
             KEY_MASTER_ENABLED -> _masterEnabled.value = sp.getBoolean(KEY_MASTER_ENABLED, true)
-            KEY_MUSIC_ONLY_TRACKING -> _musicOnlyTracking.value = sp.getBoolean(KEY_MUSIC_ONLY_TRACKING, true)
+            KEY_MUSIC_ONLY_TRACKING -> {
+                _musicOnlyTracking.value = sp.getBoolean(KEY_MUSIC_ONLY_TRACKING, true)
+                com.audioeq.audio.MusicAppTracker.setIncludeNonMusicApps(!_musicOnlyTracking.value)
+            }
         }
     }
 
     init {
         prefs.registerOnSharedPreferenceChangeListener(prefChangeListener)
-        com.audioeq.audio.MusicAppTracker.setExcludedMusicPackages(loadExcludedMusicPackages())
-        com.audioeq.audio.MusicAppTracker.setSelectedMusicPackages(_selectedMusicPackages.value)
+        // the app list is a blacklist now: drop the old whitelist and its hidden exclusions, otherwise
+        // the former favourite apps would suddenly be excluded
+        prefs.edit()
+            .remove(KEY_EXCLUDED_MUSIC_PACKAGES)
+            .remove(KEY_SELECTED_MUSIC_PACKAGES)
+            .remove(KEY_SELECTED_APPS_V2_CLEAN)
+            .apply()
+        com.audioeq.audio.MusicAppTracker.setSelectedMusicPackages(emptySet())
+        com.audioeq.audio.MusicAppTracker.setExcludedMusicPackages(_excludedPackages.value)
+        // "Music apps only" is no longer a switch: always on, the blacklist does the rest
+        if (!_musicOnlyTracking.value) setMusicOnlyTracking(true)
+        com.audioeq.audio.MusicAppTracker.setIncludeNonMusicApps(false)
     }
 
     companion object {
@@ -143,6 +159,7 @@ class EqRepository(context: Context) {
         private const val KEY_SELECTED_MUSIC_PACKAGES = "selected_music_packages"
         private const val KEY_SELECTED_APPS_V2_CLEAN = "selected_music_packages_v2_clean"
         private const val KEY_EXCLUDED_MUSIC_PACKAGES = "excluded_music_packages"
+        private const val KEY_BLACKLISTED_PACKAGES = "blacklisted_packages"
         private const val KEY_COMPAT_10_BAND = "compat_10_band"
         private const val KEY_TRANSIENT_MODE = "transient_mode"
         private const val KEY_USB_BIT_PERFECT = "usb_bit_perfect"
@@ -194,6 +211,7 @@ class EqRepository(context: Context) {
         prefs.edit().putBoolean(KEY_MUSIC_ONLY_TRACKING, enabled).apply()
         dbHelper.setSetting(KEY_MUSIC_ONLY_TRACKING, enabled.toString())
         _musicOnlyTracking.value = enabled
+        com.audioeq.audio.MusicAppTracker.setIncludeNonMusicApps(!enabled)
     }
 
     fun setRootWarningAccepted(accepted: Boolean) {
@@ -201,51 +219,19 @@ class EqRepository(context: Context) {
         _rootWarningAccepted.value = accepted
     }
 
-    fun setSelectedMusicPackages(pkgs: Set<String>) {
-        _selectedMusicPackages.value = pkgs
-        prefs.edit()
-            .putBoolean(KEY_SELECTED_APPS_V2_CLEAN, true)
-            .putStringSet(KEY_SELECTED_MUSIC_PACKAGES, pkgs)
-            .apply()
-        com.audioeq.audio.MusicAppTracker.setSelectedMusicPackages(pkgs)
+    fun setExcludedPackages(pkgs: Set<String>) {
+        _excludedPackages.value = pkgs
+        prefs.edit().putStringSet(KEY_BLACKLISTED_PACKAGES, pkgs).apply()
+        com.audioeq.audio.MusicAppTracker.setExcludedMusicPackages(pkgs)
     }
 
-    fun clearSelectedMusicPackages() {
-        prefs.edit().putStringSet(KEY_EXCLUDED_MUSIC_PACKAGES, emptySet()).apply()
-        com.audioeq.audio.MusicAppTracker.setExcludedMusicPackages(emptySet())
-        setSelectedMusicPackages(emptySet())
-    }
+    fun clearExcludedPackages() = setExcludedPackages(emptySet())
 
-    fun toggleMusicPackage(pkg: String) {
-        val current = _selectedMusicPackages.value.toMutableSet()
-        val excluded = loadExcludedMusicPackages().toMutableSet()
-        if (current.contains(pkg)) {
-            current.remove(pkg)
-            excluded.add(pkg)
-        } else {
-            current.add(pkg)
-            excluded.remove(pkg)
-        }
-        prefs.edit().putStringSet(KEY_EXCLUDED_MUSIC_PACKAGES, excluded).apply()
-        com.audioeq.audio.MusicAppTracker.setExcludedMusicPackages(excluded)
-        setSelectedMusicPackages(current)
-    }
-
-    private fun loadExcludedMusicPackages(): Set<String> {
-        return prefs.getStringSet(KEY_EXCLUDED_MUSIC_PACKAGES, emptySet())?.toSet() ?: emptySet()
-    }
-
-    private fun loadSelectedMusicPackages(): Set<String> {
-        if (!prefs.getBoolean(KEY_SELECTED_APPS_V2_CLEAN, false)) {
-            prefs.edit()
-                .putBoolean(KEY_SELECTED_APPS_V2_CLEAN, true)
-                .putStringSet(KEY_SELECTED_MUSIC_PACKAGES, emptySet())
-                .apply()
-            return emptySet()
-        }
-        val excluded = loadExcludedMusicPackages()
-        val stored = prefs.getStringSet(KEY_SELECTED_MUSIC_PACKAGES, null)?.toSet() ?: emptySet()
-        return stored - excluded
+    /** Blacklist toggle: ticked = this app never gets effects. */
+    fun toggleExcludedPackage(pkg: String) {
+        val current = _excludedPackages.value.toMutableSet()
+        if (!current.remove(pkg)) current.add(pkg)
+        setExcludedPackages(current)
     }
 
     fun setCompatibility10Band(enabled: Boolean) {

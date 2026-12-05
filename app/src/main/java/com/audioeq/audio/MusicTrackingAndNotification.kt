@@ -127,7 +127,33 @@ object MusicAppTracker {
         "com.facebook.orca",
         "com.snapchat.android",
         "com.zhiliaoapp.musically",
-        "com.ss.android.ugc.trill"
+        "com.ss.android.ugc.trill",
+        // navigation: spoken directions must stay dry (no EQ room, no reverb)
+        "com.tomtom.gplay.navapp",
+        "com.tomtom.gplay.navapp.gofleet",
+        "com.tomtom.amigo.huawei",
+        "com.waze",
+        "com.sygic.aura",
+        "net.osmand",
+        "net.osmand.plus",
+        "app.organicmaps",
+        "com.here.app.maps",
+        "com.google.android.apps.maps",
+        // messengers / calls
+        "com.whatsapp.w4b",
+        "org.thoughtcrime.securesms",
+        "ch.threema.app",
+        "ch.threema.app.libre",
+        "com.viber.voip",
+        "com.skype.raider",
+        "com.microsoft.teams",
+        "us.zoom.videomeetings",
+        "com.discord",
+        "com.google.android.apps.messaging",
+        "com.google.android.apps.tachyon",
+        "org.thunderdog.challegram",
+        "im.vector.app",
+        "eu.siacs.conversations"
     )
 
     val POPULAR_MUSIC_PACKAGES = listOf(
@@ -170,17 +196,104 @@ object MusicAppTracker {
         lastAppContext?.let { rebuildSummary(it) }
     }
 
+    /** "Music apps only" switched off: other apps (videos, games …) get effects too – except the blacklist. */
+    @Volatile
+    var includeNonMusicApps: Boolean = false
+        private set
+
+    fun setIncludeNonMusicApps(include: Boolean) {
+        includeNonMusicApps = include
+    }
+
     fun setExcludedMusicPackages(pkgs: Set<String>) {
         _excludedMusicPackages.value = pkgs
         pruneDisallowedSessions()
         lastAppContext?.let { rebuildSummary(it) }
     }
 
+    /**
+     * Whitelist: as soon as apps are ticked, ONLY those get effects (an explicit tick also wins over
+     * the built-in non-music list). Without ticks the built-in list keeps messengers & navigation out.
+     */
     private fun isPackageCurrentlyAllowed(pkg: String): Boolean {
-        if (pkg in EXCLUDED_NON_MUSIC_PACKAGES) return false
         val selected = _selectedMusicPackages.value
         if (selected.isNotEmpty()) return pkg in selected
+        if (pkg in EXCLUDED_NON_MUSIC_PACKAGES) return false
         return pkg !in _excludedMusicPackages.value
+    }
+
+    /** Apps that are obviously not music players: navigation, messengers, social, calls. */
+    fun isClearlyNonMusicApp(context: Context, pkg: String): Boolean {
+        if (pkg in EXCLUDED_NON_MUSIC_PACKAGES) return true
+        val lower = pkg.lowercase(Locale.US)
+        if (NON_MUSIC_NAME_HINTS.any { lower.contains(it) }) return true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val category = runCatching { context.packageManager.getApplicationInfo(pkg, 0).category }.getOrNull()
+            if (category == ApplicationInfo.CATEGORY_MAPS || category == ApplicationInfo.CATEGORY_SOCIAL) return true
+        }
+        return false
+    }
+
+    private val NON_MUSIC_NAME_HINTS = listOf(
+        "navigation", "navigator", ".navapp", ".maps", "tomtom", "waze", "messenger", "telecom", "dialer", ".tts", "voip", "whatsapp"
+    )
+
+    /**
+     * True while a non-music voice source is playing (navigation prompt, call, assistant, ringtone,
+     * notification). Used to keep the "Room" reverb off the global mix during such sounds.
+     */
+    @Volatile
+    var voicePromptActive: Boolean = false
+        private set
+
+    private val VOICE_USAGES = setOf(
+        AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE,
+        AudioAttributes.USAGE_VOICE_COMMUNICATION,
+        AudioAttributes.USAGE_ASSISTANT,
+        AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY
+    )
+    private val ALERT_USAGES = setOf(
+        AudioAttributes.USAGE_NOTIFICATION,
+        AudioAttributes.USAGE_NOTIFICATION_RINGTONE,
+        AudioAttributes.USAGE_NOTIFICATION_EVENT,
+        AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT,
+        AudioAttributes.USAGE_ALARM
+    )
+
+    /** Player state via the hidden getter; null when not readable. 2 = started. */
+    private val playerStateGetter by lazy {
+        runCatching { AudioPlaybackConfiguration::class.java.getMethod("getPlayerState") }
+            .onFailure { android.util.Log.w("AudioEqVoice", "player state not readable: ${it.message}") }
+            .getOrNull()
+    }
+
+    private fun playerStarted(cfg: AudioPlaybackConfiguration): Boolean? = runCatching {
+        (playerStateGetter?.invoke(cfg) as Int) == 2
+    }.getOrNull()
+
+    private fun isVoicePrompt(cfg: AudioPlaybackConfiguration): Boolean {
+        val attr = cfg.audioAttributes ?: return false
+        val voice = attr.usage in VOICE_USAGES ||
+            (attr.contentType == AudioAttributes.CONTENT_TYPE_SPEECH && attr.usage != AudioAttributes.USAGE_MEDIA)
+        val alert = attr.usage in ALERT_USAGES
+        if (!voice && !alert) return false
+        // idle notification players stay registered for a long time: only count them while started
+        return playerStarted(cfg) ?: voice
+    }
+
+    /**
+     * Is a playback running that we are allowed to process? Guards the fallback to the global mix
+     * in Shizuku/Root mode, so a WhatsApp voice note or a navigation prompt alone never pulls the
+     * effects onto everything.
+     */
+    fun hasAllowedActivePlayback(context: Context): Boolean {
+        if (privilegedMusicSessions.isNotEmpty()) return true
+        // a media notification alone is no proof (headset apps, automation tools show one too):
+        // the package itself must look like a music/media player
+        return _activeMediaPackages.value.any {
+            isPackageCurrentlyAllowed(it) &&
+                isMusicAppPackageInternal(context, it, AudioEffect.CONTENT_TYPE_MUSIC, trustMediaNotification = false)
+        }
     }
 
     private fun pruneDisallowedSessions() {
@@ -388,15 +501,22 @@ object MusicAppTracker {
         context: Context,
         packageName: String?,
         contentType: Int = AudioEffect.CONTENT_TYPE_MUSIC
+    ): Boolean = isMusicAppPackageInternal(context, packageName, contentType, trustMediaNotification = true)
+
+    private fun isMusicAppPackageInternal(
+        context: Context,
+        packageName: String?,
+        contentType: Int,
+        trustMediaNotification: Boolean
     ): Boolean {
         val pkg = packageName?.trim()?.takeIf { it.isNotEmpty() } ?: return false
         if (pkg == context.packageName || pkg.startsWith("com.audioeq")) return false
-        if (pkg in EXCLUDED_NON_MUSIC_PACKAGES) return false
 
         val selected = _selectedMusicPackages.value
         if (selected.isNotEmpty()) {
             return pkg in selected
         }
+        if (isClearlyNonMusicApp(context, pkg)) return false
         if (pkg in _excludedMusicPackages.value) return false
 
         val lower = pkg.lowercase(Locale.US)
@@ -406,7 +526,7 @@ object MusicAppTracker {
         ) {
             return false
         }
-        if (pkg in _activeMediaPackages.value) return true
+        if (trustMediaNotification && pkg in _activeMediaPackages.value) return true
         if (pkg in KNOWN_MUSIC_PACKAGES) return true
         if (lower.contains("music") || lower.contains("audioplayer") || lower.contains("mediaplayer") ||
             lower.contains("spotify") || lower.contains("podcast") || lower.contains("mp3") ||
@@ -433,7 +553,8 @@ object MusicAppTracker {
             }
         } catch (_: Throwable) {
         }
-        return contentType == AudioEffect.CONTENT_TYPE_MUSIC
+        // strict check: unknown apps are no proof of music
+        return trustMediaNotification && contentType == AudioEffect.CONTENT_TYPE_MUSIC
     }
 
     fun loadDeviceAppList(
@@ -634,6 +755,11 @@ object MusicAppTracker {
                 cur != null && cur.packageName == existing.packageName && cur.appLabel == existing.appLabel
             }
         if (sameKeys && !prunedBroadcast) return
+        android.util.Log.i(
+            "AudioEqTrack",
+            "privileged sessions: " + allowedSessions.joinToString { "${it.sessionId}=${it.packageName} (${it.source})" } +
+                " · excluded=" + _excludedMusicPackages.value
+        )
         privilegedMusicSessions.clear()
         for (s in allowedSessions) {
             privilegedMusicSessions[s.sessionId] = s
@@ -641,7 +767,10 @@ object MusicAppTracker {
         rebuildSummary(context)
     }
 
-    fun getAllBroadcastSessionIds(): Set<Int> = LinkedHashSet(allBroadcastSessions.keys)
+    fun getAllBroadcastSessionIds(): Set<Int> {
+        val blocked = _excludedMusicPackages.value
+        return LinkedHashSet(allBroadcastSessions.filterValues { it.packageName !in blocked }.keys)
+    }
 
     fun getBroadcastSessionIds(): Set<Int> = LinkedHashSet(broadcastMusicSessions.keys)
 
@@ -701,7 +830,15 @@ object MusicAppTracker {
         configs: List<AudioPlaybackConfiguration>
     ) {
         var mediaCount = 0
+        val voiceNow = configs.any { isVoicePrompt(it) }
+        if (voiceNow != voicePromptActive) {
+            voicePromptActive = voiceNow
+            android.util.Log.i("AudioEqVoice", "voice prompt active=$voiceNow")
+            onMusicStateChanged?.invoke()
+        }
         for (cfg in configs) {
+            // prepared but idle players (e.g. a navigation app waiting for the next prompt) don't play
+            if (playerStarted(cfg) == false) continue
             val attr = cfg.audioAttributes ?: continue
             val isMediaOrGameUsage = attr.usage == AudioAttributes.USAGE_MEDIA ||
                 attr.usage == AudioAttributes.USAGE_GAME ||
@@ -768,6 +905,8 @@ object MusicAppTracker {
         val results = LinkedHashMap<Int, TrackedMusicSession>()
         val pm = context.packageManager
         val pidToUid = HashMap<Int, Int>()
+        // sessions Android itself marks as navigation prompt, call, notification, TTS …: never ours
+        val nonMediaSids = HashSet<Int>()
 
         if (!audioDumpsys.isNullOrBlank()) {
             val lines = audioDumpsys.lineSequence()
@@ -810,6 +949,16 @@ object MusicAppTracker {
                 ) {
                     continue
                 }
+                val usageSid = Regex("""(?:sessionId|session)\s*[:=]\s*(\d+)""", RegexOption.IGNORE_CASE)
+                    .find(line)?.groupValues?.get(1)?.toIntOrNull()
+                val nonMediaUsage = lowerLine.contains("usage=") &&
+                    !lowerLine.contains("usage=usage_media") &&
+                    !lowerLine.contains("usage=usage_game") &&
+                    !lowerLine.contains("usage=usage_unknown") &&
+                    !Regex("""usage=(?:1|14|0)\b""").containsMatchIn(lowerLine)
+                if (usageSid != null && (nonMediaUsage || lowerLine.contains("content=content_type_speech"))) {
+                    nonMediaSids += usageSid
+                }
                 if (lowerLine.contains("usage=") &&
                     !lowerLine.contains("usage=usage_media") &&
                     !lowerLine.contains("usage=usage_game") &&
@@ -829,19 +978,33 @@ object MusicAppTracker {
                 if (sid <= 0) continue
 
                 val uidMatch = Regex("""(?:u/pid|uid)\s*[:=]\s*(\d+)""").find(line)
-                val uid = uidMatch?.groupValues?.get(1)?.toIntOrNull() ?: lastSeenUid
+                val lineUid = uidMatch?.groupValues?.get(1)?.toIntOrNull()
+                val uid = lineUid ?: lastSeenUid
 
                 val candidatePkgs = mutableListOf<String>()
                 pkgMatchOnLine?.groupValues?.get(1)?.let { candidatePkgs.add(it) }
-                lastSeenPkg?.let { if (it !in candidatePkgs) candidatePkgs.add(it) }
-                if (uid != null && uid >= 10000) {
-                    runCatching {
-                        pm.getPackagesForUid(uid)?.let { candidatePkgs.addAll(it) }
-                    }
+                val uidPkgs = if (uid != null && uid >= 10000) {
+                    runCatching { pm.getPackagesForUid(uid)?.toList() }.getOrNull().orEmpty()
+                } else {
+                    emptyList()
                 }
+                if (lineUid != null && lineUid >= 10000 && uidPkgs.isNotEmpty()) {
+                    // the owner is known from this very line: never borrow a package name from an
+                    // earlier line (that put blacklisted apps' sessions on some other "music" app)
+                    candidatePkgs.retainAll(uidPkgs.toSet())
+                    candidatePkgs.addAll(uidPkgs.filter { it !in candidatePkgs })
+                } else {
+                    lastSeenPkg?.let { if (it !in candidatePkgs) candidatePkgs.add(it) }
+                    candidatePkgs.addAll(uidPkgs.filter { it !in candidatePkgs })
+                }
+                // an excluded owner excludes the session, whatever other names are around
+                if (candidatePkgs.any { it in _excludedMusicPackages.value }) continue
 
                 val matchedPkg = candidatePkgs.firstOrNull { isMusicAppPackage(context, it, AudioEffect.CONTENT_TYPE_MUSIC) }
-                    ?: candidatePkgs.firstOrNull { it != context.packageName && !it.startsWith("com.audioeq") && isPackageCurrentlyAllowed(it) }
+                    ?: candidatePkgs.firstOrNull {
+                        it != context.packageName && !it.startsWith("com.audioeq") && isPackageCurrentlyAllowed(it) &&
+                            (_selectedMusicPackages.value.isNotEmpty() || includeNonMusicApps || !isClearlyNonMusicApp(context, it))
+                    }
                 if (matchedPkg != null) {
                     results[sid] = TrackedMusicSession(
                         sessionId = sid,
@@ -920,10 +1083,13 @@ object MusicAppTracker {
                 }
 
                 val sid = sidMatch?.groupValues?.get(1)?.toIntOrNull() ?: tabularSid
-                if (sid != null && sid > 0 && !results.containsKey(sid)) {
+                if (sid != null && sid > 0 && !results.containsKey(sid) && sid !in nonMediaSids) {
                     val uidMatch = Regex("""\buid\s*[:=]?\s*(\d{4,})""", RegexOption.IGNORE_CASE).find(line)
                     val clientMatch = Regex("""\bclient\s*[:=]?\s*(\d+)""", RegexOption.IGNORE_CASE).find(line)
+                    // Android 14+: "Client(pid/uid)" column printed as "2862/  10328"
+                    val pidUidMatch = Regex("""\b(\d+)/\s*(\d{5,})\b""").find(line)
                     val directUid = uidMatch?.groupValues?.get(1)?.toIntOrNull()
+                        ?: pidUidMatch?.groupValues?.get(2)?.toIntOrNull()
                     val clientId = clientMatch?.groupValues?.get(1)?.toIntOrNull() ?: tabularClient
                     val resolvedUid = when {
                         directUid != null && directUid >= 10000 -> directUid
@@ -934,7 +1100,10 @@ object MusicAppTracker {
                     if (resolvedUid != null && resolvedUid >= 10000) {
                         val pkgs = runCatching { pm.getPackagesForUid(resolvedUid)?.toList() ?: emptyList() }.getOrDefault(emptyList())
                         val matchedPkg = pkgs.firstOrNull { isMusicAppPackage(context, it, AudioEffect.CONTENT_TYPE_MUSIC) }
-                            ?: pkgs.firstOrNull { it != context.packageName && !it.startsWith("com.audioeq") && isPackageCurrentlyAllowed(it) }
+                            ?: pkgs.firstOrNull {
+                                it != context.packageName && !it.startsWith("com.audioeq") && isPackageCurrentlyAllowed(it) &&
+                                    (_selectedMusicPackages.value.isNotEmpty() || includeNonMusicApps || !isClearlyNonMusicApp(context, it))
+                            }
                         if (matchedPkg != null) {
                             results[sid] = TrackedMusicSession(
                                 sessionId = sid,
@@ -943,15 +1112,9 @@ object MusicAppTracker {
                                 source = "AudioFlinger"
                             )
                         }
-                    } else if (_activeMediaPackages.value.isNotEmpty()) {
-                        val activePkg = _activeMediaPackages.value.first()
-                        results[sid] = TrackedMusicSession(
-                            sessionId = sid,
-                            packageName = activePkg,
-                            appLabel = resolveAppLabel(context, activePkg),
-                            source = "AudioFlinger"
-                        )
                     }
+                    // unknown owner: no guessing (it used to be pinned on whatever app showed a media
+                    // notification – that is how a navigation voice ended up with music effects)
                 }
             }
         }

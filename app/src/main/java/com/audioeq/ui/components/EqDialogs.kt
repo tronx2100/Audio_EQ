@@ -1415,7 +1415,7 @@ fun SettingsAndDiagnosticsSheet(
     githubRepo: String = "",
     githubUpdateState: GitHubUpdateState = GitHubUpdateState.Idle,
     musicOnlyTrackingEnabled: Boolean = true,
-    selectedMusicPackages: Set<String> = emptySet(),
+    excludedPackages: Set<String> = emptySet(),
     legacyGlobalMixMode: LegacyGlobalMixMode = LegacyGlobalMixMode.AUTO,
     useKnobs: Boolean = false,
     stftFrameDurationMs: Float = 40.0f,
@@ -1430,9 +1430,9 @@ fun SettingsAndDiagnosticsSheet(
     onSelectStftFrameDurationMs: (Float) -> Unit = {},
     onToggleBtAbsVol: (Boolean) -> Unit = {},
     onToggleMusicOnlyTracking: (Boolean) -> Unit = {},
-    onToggleMusicPackage: (String) -> Unit = {},
-    onAddCustomMusicPackage: (String) -> Unit = {},
-    onClearSelectedMusicPackages: () -> Unit = {},
+    onToggleExcludedPackage: (String) -> Unit = {},
+    onAddExcludedPackage: (String) -> Unit = {},
+    onClearExcludedPackages: () -> Unit = {},
     onOpenNotificationAccess: () -> Unit = {},
     onSelectThemeMode: (String) -> Unit,
     onToggleUseKnobs: (Boolean) -> Unit = {},
@@ -1750,18 +1750,7 @@ fun SettingsAndDiagnosticsSheet(
                 }
             }
 
-            SettingsGroupCard(title = "ADVANCED AUDIO TRACKING (MUSIC APPS ONLY)") {
-                V7SwitchRow(
-                    title = "Music apps only (Advanced tracking)",
-                    subtitle = "Detects music players via Root / ADB / Shizuku & notifications; ignores system, calls & non-music apps",
-                    checked = musicOnlyTrackingEnabled,
-                    enabled = true,
-                    onCheckedChange = onToggleMusicOnlyTracking,
-                    testTag = "music_only_tracking_switch"
-                )
-
-                HorizontalDivider(color = palette.outlineV.copy(alpha = 0.5f))
-
+            SettingsGroupCard(title = "MEDIA PLAYER DETECTION") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1992,31 +1981,15 @@ fun SettingsAndDiagnosticsSheet(
                 }
             }
 
-            SettingsGroupCard(title = "MUSIC APPS SELECTION (DEVICE APPS)") {
+            SettingsGroupCard(title = "BLACKLIST") {
                 Text(
-                    text = when {
-                        selectedMode == EngineMode.LEGACY ->
-                            "Legacy mode applies EQ universally to all apps (no Root/Shizuku session isolation). Select device apps below for ADB/Shizuku or Root mode."
-                        selectedMusicPackages.isEmpty() ->
-                            "Auto-detecting music & media players on this device. Other apps (browsers, games, calls) receive no effect. Tap apps below to restrict strictly to your chosen apps."
-                        else ->
-                            "Equalizer and enhancers strictly affect only the ${selectedMusicPackages.size} selected device app(s) below in Root/Shizuku mode. All other apps receive zero effect."
+                    text = if (selectedMode == EngineMode.LEGACY) {
+                        "Switched-on apps get no effects. Only in Shizuku/Root mode."
+                    } else {
+                        "Switched-on apps get no effects."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.onVar
-                )
-
-                V7SwitchRow(
-                    title = "Process music apps only",
-                    subtitle = if (selectedMode == EngineMode.LEGACY) {
-                        "Universal apply active in Legacy mode; enforced in ADB/Shizuku & Root"
-                    } else {
-                        "Bypasses all audio effects for non-music or unselected apps"
-                    },
-                    checked = musicOnlyTrackingEnabled,
-                    enabled = true,
-                    onCheckedChange = onToggleMusicOnlyTracking,
-                    testTag = "music_only_tracking_switch"
                 )
 
                 HorizontalDivider(color = palette.outlineV.copy(alpha = 0.5f))
@@ -2028,7 +2001,7 @@ fun SettingsAndDiagnosticsSheet(
                 LaunchedEffect(Unit) {
                     loadingDeviceApps = true
                     deviceApps = withContext(Dispatchers.IO) {
-                        MusicAppTracker.loadDeviceAppList(context, selectedMusicPackages)
+                        MusicAppTracker.loadDeviceAppList(context, excludedPackages)
                     }
                     loadingDeviceApps = false
                 }
@@ -2039,21 +2012,21 @@ fun SettingsAndDiagnosticsSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (selectedMusicPackages.isEmpty()) {
-                            "Mode: Auto-Detect All Media Apps"
+                        text = if (excludedPackages.isEmpty()) {
+                            "No app excluded"
                         } else {
-                            "Selected Device Apps (${selectedMusicPackages.size})"
+                            "Excluded: ${excludedPackages.size} app(s)"
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = palette.primary,
                         modifier = Modifier.weight(1f)
                     )
-                    if (selectedMusicPackages.isNotEmpty()) {
+                    if (excludedPackages.isNotEmpty()) {
                         TextButton(
-                            onClick = onClearSelectedMusicPackages,
+                            onClick = onClearExcludedPackages,
                             modifier = Modifier.testTag("clear_selected_music_apps_button")
                         ) {
-                            Text("Clear (${selectedMusicPackages.size})")
+                            Text("Clear (${excludedPackages.size})")
                         }
                     }
                 }
@@ -2084,9 +2057,12 @@ fun SettingsAndDiagnosticsSheet(
                         .testTag("device_app_search_input")
                 )
 
-                val mergedApps = remember(deviceApps, selectedMusicPackages) {
+                // sort order is fixed when the list opens: rows must not jump while switches are
+                // flipped (a second tap would otherwise hit a different app)
+                val sortSnapshot = remember(deviceApps) { excludedPackages }
+                val mergedApps = remember(deviceApps, excludedPackages) {
                     val existingPkgs = deviceApps.map { it.packageName }.toSet()
-                    val extraSelected = selectedMusicPackages
+                    val extraSelected = excludedPackages
                         .filter { it !in existingPkgs }
                         .sorted()
                         .map { pkg ->
@@ -2097,7 +2073,7 @@ fun SettingsAndDiagnosticsSheet(
                             )
                         }
                     (extraSelected + deviceApps).sortedWith(
-                        compareByDescending<DeviceAppEntry> { selectedMusicPackages.contains(it.packageName) }
+                        compareByDescending<DeviceAppEntry> { it.packageName in sortSnapshot }
                             .thenByDescending { it.isAudioOrMedia }
                             .thenBy { it.appLabel.lowercase(Locale.US) }
                     )
@@ -2153,7 +2129,7 @@ fun SettingsAndDiagnosticsSheet(
                         if (trimmedPkg.contains('.') && !trimmedPkg.contains(' ')) {
                             OutlinedButton(
                                 onClick = {
-                                    onAddCustomMusicPackage(trimmedPkg)
+                                    onAddExcludedPackage(trimmedPkg)
                                     appSearchQuery = ""
                                 },
                                 modifier = Modifier.testTag("add_custom_package_button")
@@ -2164,7 +2140,7 @@ fun SettingsAndDiagnosticsSheet(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Add \"$trimmedPkg\"")
+                                Text("Exclude \"$trimmedPkg\"")
                             }
                         }
                     }
@@ -2179,11 +2155,11 @@ fun SettingsAndDiagnosticsSheet(
                             items = filteredApps,
                             key = { it.packageName }
                         ) { app ->
-                            val isChecked = selectedMusicPackages.contains(app.packageName)
+                            val isChecked = excludedPackages.contains(app.packageName)
                             DeviceAppRow(
                                 app = app,
                                 isChecked = isChecked,
-                                onToggle = { onToggleMusicPackage(app.packageName) }
+                                onToggle = { onToggleExcludedPackage(app.packageName) }
                             )
                         }
                     }
@@ -2262,11 +2238,11 @@ fun SettingsAndDiagnosticsSheet(
                 DiagnosticRow("Shizuku Service", shizukuDiagLabel)
                 DiagnosticRow("Root su Binary", rootDiagLabel)
                 DiagnosticRow(
-                    "Music-Only Tracking",
+                    "Blacklist",
                     when {
-                        selectedMode == EngineMode.LEGACY -> "Universal (Legacy Mode)"
-                        musicOnlyTrackingEnabled -> "Strict (Selected/Music Apps Only)"
-                        else -> "Disabled (All Apps)"
+                        selectedMode == EngineMode.LEGACY -> "Not used (Legacy Mode)"
+                        excludedPackages.isEmpty() -> "No app excluded"
+                        else -> "Excluded: ${excludedPackages.size} app(s)"
                     }
                 )
                 DiagnosticRow("Notification Media Access", if (diagnostics.notificationAccessGranted) "Granted" else "Not Granted")

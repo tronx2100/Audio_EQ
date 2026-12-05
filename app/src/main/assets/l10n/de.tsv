@@ -380,14 +380,15 @@ Overrides STFT window to 5 ms favoring maximum transient speed	Setzt das STFT-Fe
 USB DAC bit-perfect mode (Android 14+)	USB-DAC-Bit-Perfect-Modus (Android 14+)
 Bit-perfect ON, EQ bypassed	Bit-Perfect AN, EQ umgangen
 Bypasses OS mixer and EQ for USB DAC	Umgeht System-Mixer und EQ für den USB-DAC
-Legacy mode applies EQ universally to all apps (no Root/Shizuku session isolation). Select device apps below for ADB/Shizuku or Root mode.	Der Legacy-Modus wendet den EQ auf alle Apps an (keine Session-Trennung per Root/Shizuku). Wähle unten Apps für den ADB/Shizuku- oder Root-Modus.
-Auto-detecting music & media players on this device. Other apps (browsers, games, calls) receive no effect. Tap apps below to restrict strictly to your chosen apps.	Musik- & Medien-Player auf diesem Gerät werden automatisch erkannt. Andere Apps (Browser, Spiele, Anrufe) bleiben unbeeinflusst. Tippe unten auf Apps, um nur diese zu bearbeiten.
-~Equalizer and enhancers strictly affect only the {} selected device app(s) below in Root/Shizuku mode. All other apps receive zero effect.	Equalizer und Enhancer wirken im Root/Shizuku-Modus nur auf die {1} unten ausgewählten App(s). Alle anderen Apps bleiben unbeeinflusst.
+Only works in Shizuku/Root mode. Legacy mode processes the whole phone sound; there, 3D surround and Room pause during navigation prompts, calls and notifications.	Wirkt nur im Shizuku-/Root-Modus. Der Legacy-Modus bearbeitet den gesamten Handyton; dort pausieren 3D-Surround und Raum bei Navi-Ansagen, Anrufen und Benachrichtigungen.
+Automatic: music and media players get effects; navigation, messengers and calls stay untouched. Tick apps below to create a whitelist.	Automatisch: Musik- und Medien-Player bekommen Effekte, Navigation, Messenger und Anrufe bleiben unberührt. Hake unten Apps an, um eine Whitelist anzulegen.
+~Whitelist: only the {} ticked app(s) get effects. All other apps stay untouched.	Whitelist: Nur die {1} angehakten App(s) bekommen Effekte. Alle anderen Apps bleiben unberührt.
 Process music apps only	Nur Musik-Apps bearbeiten
-Universal apply active in Legacy mode; enforced in ADB/Shizuku & Root	Im Legacy-Modus wirkt es überall; erzwungen wird es in ADB/Shizuku & Root
-Bypasses all audio effects for non-music or unselected apps	Keine Audioeffekte für andere oder nicht ausgewählte Apps
-Mode: Auto-Detect All Media Apps	Modus: alle Medien-Apps automatisch erkennen
-~Selected Device Apps ({})	Ausgewählte Apps ({1})
+Only in Shizuku/Root mode – Legacy processes the whole phone sound	Nur im Shizuku-/Root-Modus – Legacy bearbeitet den gesamten Handyton
+On: only music players (or your ticked apps) get effects. Navigation, messengers and calls stay untouched.	An: Nur Musik-Player (oder deine angehakten Apps) bekommen Effekte. Navigation, Messenger und Anrufe bleiben unberührt.
+Off: every app gets effects – also navigation, messengers and calls.	Aus: Alle Apps bekommen Effekte – auch Navigation, Messenger und Anrufe.
+Mode: automatic (no app ticked)	Modus: automatisch (keine App angehakt)
+~Mode: whitelist ({} ticked)	Modus: Whitelist ({1} angehakt)
 ~Clear ({})	Leeren ({1})
 Search device apps	Apps auf dem Gerät suchen
 Clear search	Suche leeren
@@ -634,3 +635,14 @@ Clarity	Klar
 Room	Raum
 
 Like a small stage instead of a dry studio	Wie eine kleine Bühne statt eines trockenen Studios
+No app excluded	Keine App ausgeschlossen
+~Excluded: {} app(s)	Ausgeschlossen: {1} App(s)
+~Excluded {}	{1} ausgeschlossen
+No app excluded any more	Keine App mehr ausgeschlossen
+~Exclude "{}"	„{1}“ ausschließen
+Search installed apps or package name	Installierte Apps oder Paketnamen suchen
+BLACKLIST	BLACKLIST
+Switched-on apps get no effects.	Eingeschaltete Apps bekommen keine Effekte.
+Switched-on apps get no effects. Only in Shizuku/Root mode.	Eingeschaltete Apps bekommen keine Effekte. Nur im Shizuku-/Root-Modus.
+MEDIA PLAYER DETECTION	MEDIEN-PLAYER-ERKENNUNG
+Not used (Legacy Mode)	Nicht genutzt (Legacy-Modus)
