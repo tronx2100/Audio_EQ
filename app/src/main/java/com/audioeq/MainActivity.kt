@@ -36,7 +36,12 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         captureIntentAudioSession(intent)
         setContent {
-            val eqViewModel: EqViewModel = viewModel()
+            // process-wide ViewModel (see EqApp): device switching keeps working with the app closed
+            val app = application as EqApp
+            val eqViewModel: EqViewModel = viewModel(
+                viewModelStoreOwner = app,
+                factory = androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.getInstance(app)
+            )
             val state by eqViewModel.uiState.collectAsStateWithLifecycle()
             val launchedSessionId by externalSessionIdFlow.collectAsStateWithLifecycle()
             val lifecycleOwner = LocalLifecycleOwner.current

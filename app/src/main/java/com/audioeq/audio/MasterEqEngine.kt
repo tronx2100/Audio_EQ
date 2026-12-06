@@ -294,6 +294,13 @@ class MasterEqEngine(
      */
     private val watchdog = object : Runnable {
         override fun run() {
+            // safety net for missed device callbacks (also: switching between two connected headsets
+            // sends no added/removed event)
+            val mediaKey = mediaDeviceKeyNow()
+            if (mediaKey != null && mediaKey != lastMediaDeviceKey) {
+                if (lastMediaDeviceKey != null) inspectOutputDevices()
+                lastMediaDeviceKey = mediaKey
+            }
             if (latestParams.get().masterEnabled) scheduleCoalescedUpdate()
             dspHandler.postDelayed(this, WATCHDOG_INTERVAL_MS)
         }
@@ -410,12 +417,47 @@ class MasterEqEngine(
         }
     }
 
+    @Volatile
+    private var lastReportedDeviceKey: String? = null
+
+    /** The output device media is currently routed to (Android 13+), matched to its AudioDeviceInfo. */
+    private fun mediaRoutedDevice(outs: Array<AudioDeviceInfo>): AudioDeviceInfo? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+        val attr = runCatching {
+            audioManager.getAudioDevicesForAttributes(
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
+            ).firstOrNull()
+        }.getOrNull() ?: return null
+        val sameType = outs.filter { it.type == attr.type }
+        return sameType.firstOrNull { !attr.address.isNullOrEmpty() && it.address == attr.address }
+            ?: sameType.firstOrNull()
+    }
+
+    /** Cheap check for the watchdog: did the media device change without a callback? */
+    private fun mediaDeviceKeyNow(): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+        return runCatching {
+            audioManager.getAudioDevicesForAttributes(
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
+            ).firstOrNull()?.let { "${it.type}/${it.address}" }
+        }.getOrNull()
+    }
+    private var lastMediaDeviceKey: String? = null
+
     fun inspectOutputDevices() {
         try {
             val outs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
             val types = outs.map { it.type }
-            val route = OutputRoute.fromDeviceTypes(types)
-            val activeDev = outs.firstOrNull {
+            // the device media is REALLY routed to (not just "some connected device"): with two
+            // headsets known, or one still lingering in the list, the first BT entry was often the
+            // wrong one
+            val mediaDev = mediaRoutedDevice(outs)
+            val route = if (mediaDev != null) {
+                OutputRoute.fromDeviceTypes(listOf(mediaDev.type))
+            } else {
+                OutputRoute.fromDeviceTypes(types)
+            }
+            val activeDev = mediaDev ?: outs.firstOrNull {
                 it.type == AudioDeviceInfo.TYPE_USB_HEADSET ||
                     it.type == AudioDeviceInfo.TYPE_USB_DEVICE ||
                     it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
@@ -443,6 +485,13 @@ class MasterEqEngine(
             }
 
             updateUsbBitPerfectRouting(route, activeDev, latestParams.get().usbBitPerfectEnabled)
+            if (deviceKey != lastReportedDeviceKey) {
+                android.util.Log.i(
+                    "AudioEqRoute",
+                    "output: $route key=$deviceKey name=${prodName ?: "-"} (media device: ${mediaDev?.type ?: "unknown"})"
+                )
+            }
+            lastReportedDeviceKey = deviceKey
             dspHandler.post {
                 // the NXP effects adapt to the output device only partly (3D needs a new device
                 // indication): a new output device gets freshly built optional effects

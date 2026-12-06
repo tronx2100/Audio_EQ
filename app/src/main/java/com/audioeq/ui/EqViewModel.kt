@@ -156,6 +156,7 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
         shizukuManager = shizukuManager,
         scope = viewModelScope,
         onRouteChanged = { route, devKey, prodName ->
+            android.util.Log.i("AudioEqRoute", "switching profile to $route ($devKey, ${prodName ?: "-"})")
             repository.switchOutputRoute(route, devKey)
             val currentEnh = repository.enhancerConfig.value
             if (currentEnh.profile != AudioProfile.OFF) {
