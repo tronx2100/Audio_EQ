@@ -2061,7 +2061,9 @@ class MasterEqEngine(
         val surroundContribution = if (cfg.surroundEnabled) cfg.surroundWidth.coerceIn(0f, 1f) else 0f
         val manualWidthContribution = (params.midSideWidth - 1.0f).coerceIn(0f, 1f)
         val combinedVirtNorm = maxOf(surroundContribution, manualWidthContribution)
-        val virtStrength = (combinedVirtNorm * 1000f).roundToInt().coerceIn(0, 1000)
+        // the NXP virtualizer is already very wide at low strengths: a squared curve spreads the
+        // width evenly over the slider (10 % → 10, 50 % → 250, 100 % → 1000)
+        val virtStrength = (combinedVirtNorm * combinedVirtNorm * 1000f).roundToInt().coerceIn(0, 1000)
         val roomStep = RoomReverb.stepFor(cfg.roomAmount)
         // Legacy: Android suspends 3D/room on the global mix whenever another app has an effect on
         // the playing session (Dolby on Motorola: always) – so they go onto the players' own
