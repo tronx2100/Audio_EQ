@@ -89,6 +89,7 @@ class MasterEqEngine(
         val EFFECT_UUID_IMPL_SW: UUID = UUID.fromString("f22224d7-a540-4161-9c9a-e53a43681a9c")
         const val EFFECT_PARAM_CP_VALUES: Int = 5
         private val EFFECT_PRIORITIES = intArrayOf(Int.MAX_VALUE, 10_000, 0)
+        private const val WATCHDOG_INTERVAL_MS = 3000L
 
         fun shouldPreferNativeEqForLegacyMix(
             legacyMixMode: LegacyGlobalMixMode,
@@ -103,13 +104,6 @@ class MasterEqEngine(
             }
         }
 
-        internal fun computeLegacyBassHeadroomDb(
-            targetL31: DoubleArray,
-            targetR31: DoubleArray,
-            cfg: EnhancerConfig
-        ): Double {
-            return 0.0
-        }
     }
 
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -129,12 +123,11 @@ class MasterEqEngine(
     private val eqSessions = ConcurrentHashMap<Int, Equalizer>()
     private val bassBoostSessions = ConcurrentHashMap<Int, BassBoost>()
     private val loudnessSessions = ConcurrentHashMap<Int, LoudnessEnhancer>()
-    private val virtualizerSessions = ConcurrentHashMap<Int, Virtualizer>()
-    private val reverbSessions = ConcurrentHashMap<Int, android.media.audiofx.PresetReverb>()
-    private val ROOM_REARM_DELAY_MS = 600L
-    private val lastAppliedRoomKey = ConcurrentHashMap<Int, Int>()
-    /** sessions where the insert reverb could not be created – not retried on every update */
-    private val reverbUnavailable = ConcurrentHashMap.newKeySet<Int>()
+    /** optional insert effects per session, each driven by its desired state (see FxSlot) */
+    private val virtSlots = ConcurrentHashMap<Int, FxSlot<Virtualizer>>()
+    private val roomSlots = ConcurrentHashMap<Int, FxSlot<android.media.audiofx.PresetReverb>>()
+    /** output device the optional effects were built for; a change rebuilds them */
+    private var fxDeviceKey: String? = null
     private val vendorBassBoostSessions = ConcurrentHashMap<Int, AudioEffect>()
     private var vendorSetParamMethod: java.lang.reflect.Method? = null
     private val hardwareEffectSessions = ConcurrentHashMap<Int, AudioEffect>()
@@ -145,7 +138,6 @@ class MasterEqEngine(
     private val lastAppliedPreamp = ConcurrentHashMap<Int, Float>()
     private val lastAppliedMbcKey = ConcurrentHashMap<Int, Int>()
     private val lastAppliedLimiterKey = ConcurrentHashMap<Int, Int>()
-    private val lastAppliedVirtKey = ConcurrentHashMap<Int, Int>()
     private val lastAppliedEqKey = ConcurrentHashMap<Int, Int>()
     private val lastAppliedBassKey = ConcurrentHashMap<Int, Int>()
     private val lastAppliedLoudnessMb = ConcurrentHashMap<Int, Int>()
@@ -295,7 +287,20 @@ class MasterEqEngine(
         }
     }
 
+    /**
+     * Watchdog: every few seconds the whole desired state is applied again. Unchanged values cost
+     * nothing (cached), but effects that lost their state (other app took control, chain rebuilt,
+     * effect switched off from outside) are found by reading them back and rebuilt.
+     */
+    private val watchdog = object : Runnable {
+        override fun run() {
+            if (latestParams.get().masterEnabled) scheduleCoalescedUpdate()
+            dspHandler.postDelayed(this, WATCHDOG_INTERVAL_MS)
+        }
+    }
+
     init {
+        dspHandler.postDelayed(watchdog, WATCHDOG_INTERVAL_MS)
         hardwareEffectSupported = detectHardwareEffect()
         vendorOffloadEqualizerDetected = detectVendorOffloadEqualizer()
         registerReceiversAndCallbacks()
@@ -438,6 +443,16 @@ class MasterEqEngine(
             }
 
             updateUsbBitPerfectRouting(route, activeDev, latestParams.get().usbBitPerfectEnabled)
+            dspHandler.post {
+                // the NXP effects adapt to the output device only partly (3D needs a new device
+                // indication): a new output device gets freshly built optional effects
+                if (fxDeviceKey != null && fxDeviceKey != deviceKey) {
+                    for (slot in virtSlots.values) slot.invalidate("output device changed")
+                    for (slot in roomSlots.values) slot.invalidate("output device changed")
+                    scheduleCoalescedUpdate()
+                }
+                fxDeviceKey = deviceKey
+            }
             onRouteOrDeviceChanged(route, deviceKey, prodName)
         } catch (_: Exception) {
             onRouteOrDeviceChanged(OutputRoute.SPEAKER, "speaker:builtin", null)
@@ -1169,15 +1184,8 @@ class MasterEqEngine(
             } catch (_: Throwable) {
             }
         }
-        reverbSessions.remove(sid)?.let { runCatching { it.enabled = false; it.release() } }
-        lastAppliedRoomKey.remove(sid)
-        reverbUnavailable.remove(sid)
-        virtualizerSessions.remove(sid)?.let {
-            try {
-                it.release()
-            } catch (_: Throwable) {
-            }
-        }
+        roomSlots.remove(sid)?.release("session detached")
+        virtSlots.remove(sid)?.release("session detached")
         vendorBassBoostSessions.remove(sid)?.let {
             try {
                 it.release()
@@ -1197,7 +1205,6 @@ class MasterEqEngine(
         lastAppliedPreamp.remove(sid)
         lastAppliedMbcKey.remove(sid)
         lastAppliedLimiterKey.remove(sid)
-        lastAppliedVirtKey.remove(sid)
         lastAppliedEqKey.remove(sid)
         lastAppliedBassKey.remove(sid)
         lastAppliedLoudnessMb.remove(sid)
@@ -1455,22 +1462,30 @@ class MasterEqEngine(
             0.0
         }
 
-        val legacyHeadroomTrim = if (currentMode == EngineMode.LEGACY) {
-            computeLegacyBassHeadroomDb(targetL31, targetR31, cfg)
+        // bass boosts (EQ, bass/deep bass/subwoofer, AutoEq) must not drive the final limiter –
+        // it would duck the whole signal on every bass hit ("drowning", level dips)
+        val bassHeadroomTrim = if (effectiveEnabled) {
+            GainPlan.bassHeadroomTrimDb(targetL31, targetR31, basePreamp + volmaxMakeup)
         } else {
             0.0
         }
 
         val leftInputGain = if (effectiveEnabled) {
-            (basePreamp + trimL + volmaxMakeup + legacyHeadroomTrim + hearingLoudnessTrim).coerceIn(-12.0, 6.0).toFloat()
+            (basePreamp + trimL + volmaxMakeup + bassHeadroomTrim + hearingLoudnessTrim).coerceIn(-12.0, 6.0).toFloat()
         } else {
             0.0f
         }
         val rightInputGain = if (effectiveEnabled) {
-            (basePreamp + trimR + volmaxMakeup + legacyHeadroomTrim + hearingLoudnessTrim).coerceIn(-12.0, 6.0).toFloat()
+            (basePreamp + trimR + volmaxMakeup + bassHeadroomTrim + hearingLoudnessTrim).coerceIn(-12.0, 6.0).toFloat()
         } else {
             0.0f
         }
+
+        val levelerProgramGainDb = if (params.levelerEnabled && effectiveEnabled) {
+            val mix31 = DoubleArray(31) { 0.5 * (targetL31[it] + targetR31[it]) }
+            GainPlan.programGainDb(mix31, 0.5 * (leftInputGain + rightInputGain)).toFloat()
+                .coerceIn(-12f, 12f).let { (it * 2f).roundToInt() / 2f }
+        } else 0f
 
         val hasDialogueMbc = cfg.dialogueEnhancerEnabled
         val deFactor = if (cfg.dialogueEnhancerEnabled) {
@@ -1513,6 +1528,18 @@ class MasterEqEngine(
                         scheduleSession0Recovery()
                     }
                     continue
+                }
+                // switching ON: enable first, then send every value again (an effect does not
+                // reliably keep values written while it was off)
+                if (sessionEnabled && !runCatching { dp.enabled }.getOrDefault(false)) {
+                    runCatching { dp.setEnabled(true) }
+                    lastAppliedL.remove(sid)
+                    lastAppliedR.remove(sid)
+                    lastAppliedPostEq.remove(sid)
+                    lastAppliedPostEqR.remove(sid)
+                    lastAppliedPreamp.remove(sid)
+                    lastAppliedMbcKey.remove(sid)
+                    lastAppliedLimiterKey.remove(sid)
                 }
                 val prevPre = lastAppliedPreamp[sid]
                 val preKey = leftInputGain * 100f + rightInputGain
@@ -1673,7 +1700,11 @@ class MasterEqEngine(
                                 mbcBandBoost[0] > 0.4f ||
                                 mbcBandBoost[1] > 0.4f
                             )
-                    val mbcEnabled = separationMbcActive || legacyBassMbcActive
+                    // no hidden compression: the multiband stage used to compress all the time
+                    // (fixed thresholds of -7.5..-11 dBFS) as soon as any EQ value was set – on a
+                    // full-scale Bluetooth mix it pumped the bass. Only switches the user sets act.
+                    @Suppress("UNUSED_VARIABLE") val hiddenMbcWasActive = separationMbcActive || legacyBassMbcActive
+                    val mbcEnabled = false
                     val sepDrive = when {
                         !separationMbcActive -> 0.0f
                         subMbcActive || deepBassMbcActive || bassMbcActive -> 0.85f
@@ -1969,7 +2000,9 @@ class MasterEqEngine(
                 // station looks "quiet" at normal volume and just gets the full boost): for the global
                 // mix the threshold moves down by the current volume attenuation.
                 val levelerVolumeOffsetDb = if (sid == 0) -levelerVolumeAttenuationDb else 0f
-                val leveler = LoudnessLeveler.settingsFor(params.levelerBoostDb, levelerVolumeOffsetDb)
+                // our own curve (bass boost etc.) must not count as a "loud source"
+                val levelerOffsetDb = levelerVolumeOffsetDb + levelerProgramGainDb
+                val leveler = LoudnessLeveler.settingsFor(params.levelerBoostDb, levelerOffsetDb)
                 val limActive = sessionEnabled && (levelerActive || params.limiterEnabled || intentionalBassLiftActive || isLegacyMode)
                 val limAttackMs = if (levelerActive) leveler.attackMs else 1.0f
                 val limReleaseMs = when {
@@ -1977,8 +2010,8 @@ class MasterEqEngine(
                     // the stricter hearing-correction limiter must let go calmly: a 25 ms release at
                     // 10:1 rides single bass cycles and sounds squashed and distorted (Shizuku mode)
                     hearingActive -> HearingCorrection.LIMITER_RELEASE_MS
-                    isLegacyMode -> 65.0f
-                    else -> 25.0f
+                    // a 25 ms release follows single bass cycles and pumps; 65 ms lets go calmly
+                    else -> 65.0f
                 }
                 val limRatio = when {
                     levelerActive -> leveler.ratio
@@ -1992,6 +2025,9 @@ class MasterEqEngine(
                     (limPostGainDb * 1000f).roundToInt(), (limCeilingDb * 100f).roundToInt(),
                     limRatio, limReleaseMs
                 ).hashCode()
+                lastDynamicsInfo = "in=%.1f trim=%.1f lev=%s lim=%s thr=%.1f rel=%.0f".format(
+                    leftInputGain, bassHeadroomTrim, levelerActive, limActive, limCeilingDb, limReleaseMs
+                )
                 if (lastAppliedLimiterKey[sid] != limKey) {
                     val lim = DynamicsProcessing.Limiter(
                         true,
@@ -2021,116 +2057,42 @@ class MasterEqEngine(
             }
         }
 
+        // ---- optional insert effects: 3D surround and room, one FxSlot each per session ----
         val surroundContribution = if (cfg.surroundEnabled) cfg.surroundWidth.coerceIn(0f, 1f) else 0f
         val manualWidthContribution = (params.midSideWidth - 1.0f).coerceIn(0f, 1f)
         val combinedVirtNorm = maxOf(surroundContribution, manualWidthContribution)
         val virtStrength = (combinedVirtNorm * 1000f).roundToInt().coerceIn(0, 1000)
-
-        if (virtStrength > 0 && effectiveEnabled) {
-            for (sid in dpSessions.keys + eqSessions.keys) {
-                if (!resolveSessionEnabled(sid)) continue
-                if (!virtualizerSessions.containsKey(sid)) {
-                    for (vPrio in EFFECT_PRIORITIES) {
-                        val cand = runCatching { Virtualizer(vPrio, sid) }.getOrNull() ?: continue
-                        if (runCatching { cand.hasControl() }.getOrDefault(false)) {
-                            virtualizerSessions[sid] = cand
-                            break
-                        }
-                        runCatching { cand.release() }
-                    }
-                    if (!virtualizerSessions.containsKey(sid)) {
-                        runCatching {
-                            virtualizerSessions[sid] = Virtualizer(0, sid)
-                        }
-                    }
-                }
-            }
-        }
-
-        for ((sid, virt) in virtualizerSessions) {
-            try {
-                val sessionEnabled = resolveSessionEnabled(sid)
-                // the global mix also carries navigation prompts and calls: 3D surround makes voices
-                // sound hollow and reverberant, so it pauses while such a voice is playing
-                val voiceOnMix = sid == 0 && MusicAppTracker.voicePromptActive
-                val wantVirt = sessionEnabled && virtStrength > 0 && !voiceOnMix
-                val virtKey = (if (wantVirt) virtStrength else -1) * 10 + (if (isSpeakerRoute) 1 else 0)
-                if (lastAppliedVirtKey[sid] == virtKey) continue
-                lastAppliedVirtKey[sid] = virtKey
-
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && wantVirt) {
-                    val vMode = if (isSpeakerRoute) {
-                        Virtualizer.VIRTUALIZATION_MODE_TRANSAURAL
-                    } else {
-                        Virtualizer.VIRTUALIZATION_MODE_BINAURAL
-                    }
-                    try {
-                        virt.forceVirtualizationMode(vMode)
-                    } catch (_: Throwable) {
-                    }
-                }
-                if (virt.strengthSupported) {
-                    virt.setStrength(if (wantVirt) virtStrength.toShort() else 0)
-                } else {
-                    virt.setStrength(if (wantVirt) 1000 else 0)
-                }
-                if (virt.enabled != wantVirt) {
-                    virt.enabled = wantVirt
-                }
-            } catch (_: Throwable) {
-            }
-        }
-
-        // "Room" reverb (insert preset reverb, small room). The insert reverb is fragile: a freshly
-        // attached one stays silent although it reports "enabled", and once switched off it does
-        // not reliably come back. So: created fresh every time it turns on, re-armed (off/on) once
-        // the session runs, and released completely when it turns off.
         val roomStep = RoomReverb.stepFor(cfg.roomAmount)
-        val wantRoom = roomStep != RoomReverb.OFF && effectiveEnabled
-        fun roomOn(sid: Int): Boolean {
-            // the global mix also carries navigation prompts, calls and notifications: no room on
-            // spoken directions or voices, only on music
+        // Legacy: Android suspends 3D/room on the global mix whenever another app has an effect on
+        // the playing session (Dolby on Motorola: always) – so they go onto the players' own
+        // announced sessions; the global mix only as a fallback when no player announced one.
+        val fxSids: Set<Int> = if (currentMode == EngineMode.LEGACY) {
+            MusicAppTracker.getLegacyFxSessionIds().ifEmpty { (dpSessions.keys + eqSessions.keys).toSet() }
+        } else {
+            (dpSessions.keys + eqSessions.keys).toSet()
+        }
+        for (sid in virtSlots.keys - fxSids) virtSlots.remove(sid)?.release("session gone")
+        for (sid in roomSlots.keys - fxSids) roomSlots.remove(sid)?.release("session gone")
+        for (sid in fxSids) {
+            if (OwnAudioSessions.contains(sid)) continue
+            val on = resolveSessionEnabled(sid)
+            // the global mix also carries navigation prompts and calls: no 3D/room on voices
             val voiceOnMix = sid == 0 && MusicAppTracker.voicePromptActive
-            return wantRoom && resolveSessionEnabled(sid) && !voiceOnMix
-        }
-        for ((sid, existing) in reverbSessions) {
-            if (roomOn(sid) && lastAppliedRoomKey[sid] == roomStep) continue
-            if (!roomOn(sid) || lastAppliedRoomKey[sid] != null) {
-                runCatching { existing.enabled = false; existing.release() }
-                reverbSessions.remove(sid)
-                lastAppliedRoomKey.remove(sid)
-                android.util.Log.i("AudioEqRoom", "session $sid room released")
+            val virtKey = if (on && virtStrength > 0 && !voiceOnMix) {
+                virtStrength * 10 + (if (isSpeakerRoute) 1 else 0)
+            } else null
+            val roomKey = if (on && roomStep != RoomReverb.OFF && !voiceOnMix) roomStep else null
+            if (virtKey != null || virtSlots.containsKey(sid)) {
+                virtSlots.getOrPut(sid) { newVirtualizerSlot(sid) }.reconcile(virtKey)
+            }
+            if (roomKey != null || roomSlots.containsKey(sid)) {
+                roomSlots.getOrPut(sid) { newRoomSlot(sid) }.reconcile(roomKey)
             }
         }
-        if (wantRoom) {
-            for (sid in dpSessions.keys + eqSessions.keys) {
-                if (!roomOn(sid) || reverbSessions.containsKey(sid) || sid in reverbUnavailable) continue
-                val rv = RoomReverb.create(sid)
-                if (rv == null) {
-                    reverbUnavailable += sid
-                    continue
-                }
-                reverbSessions[sid] = rv
-                lastAppliedRoomKey[sid] = roomStep
-                try {
-                    RoomReverb.apply(rv, roomStep)
-                    rv.enabled = true
-                } catch (_: Throwable) {
-                }
-                val key = roomStep
-                dspHandler.postDelayed({
-                    if (reverbSessions[sid] === rv && lastAppliedRoomKey[sid] == key) {
-                        runCatching {
-                            rv.enabled = false
-                            RoomReverb.apply(rv, key)
-                            rv.enabled = true
-                        }
-                        android.util.Log.i("AudioEqRoom", "session $sid room re-armed")
-                    }
-                }, ROOM_REARM_DELAY_MS)
-                android.util.Log.i("AudioEqRoom", "session $sid room created step=$roomStep")
-            }
-        }
+
+        logEffectStates("apply")
+        dspHandler.removeCallbacks(delayedStateLog)
+        dspHandler.postDelayed(delayedStateLog, 1000L)
 
         for ((_, vFx) in vendorBassBoostSessions) {
             try {
@@ -2307,13 +2269,10 @@ class MasterEqEngine(
                     }
                     val wantBass = sessionEnabled && desiredBassStrength > 0
                     val bassKey = if (wantBass) desiredBassStrength else -1
-                    if (lastAppliedBassKey[sid] != bassKey) {
-                        if (bb.strengthSupported) {
-                            bb.setStrength(if (wantBass) desiredBassStrength.toShort() else 0)
-                        }
-                        if (bb.enabled != wantBass) {
-                            bb.enabled = wantBass
-                        }
+                    if (lastAppliedBassKey[sid] != bassKey || bb.enabled != wantBass) {
+                        // enable first, then strength (values written while off are not kept)
+                        if (bb.enabled != wantBass) bb.enabled = wantBass
+                        if (wantBass && bb.strengthSupported) bb.setStrength(desiredBassStrength.toShort())
                         lastAppliedBassKey[sid] = bassKey
                     }
                 }
@@ -2332,17 +2291,93 @@ class MasterEqEngine(
                     } else 0
                     val wantLoudness = sessionEnabled && targetGainMb > 0
                     val loudKey = if (wantLoudness) targetGainMb else 0
-                    if (lastAppliedLoudnessMb[sid] != loudKey) {
-                        le.setTargetGain(loudKey)
-                        if (le.enabled != wantLoudness) {
-                            le.enabled = wantLoudness
-                        }
+                    if (lastAppliedLoudnessMb[sid] != loudKey || le.enabled != wantLoudness) {
+                        // enable first, then the gain (values written while off are not kept)
+                        if (le.enabled != wantLoudness) le.enabled = wantLoudness
+                        if (wantLoudness) le.setTargetGain(loudKey)
                         lastAppliedLoudnessMb[sid] = loudKey
                     }
                 }
             }
         }
     }
+
+    // ---- diagnostics: what the effects REALLY report (read back), logged only on change ----
+    private var lastStateLog = ""
+    @Volatile private var lastDynamicsInfo = ""
+    private val delayedStateLog = Runnable { logEffectStates("+1s") }
+
+    private fun logEffectStates(phase: String) {
+        val sb = StringBuilder("mode=").append(requestedEngineMode.get())
+            .append(" voice=").append(MusicAppTracker.voicePromptActive)
+            .append(' ').append(lastDynamicsInfo)
+        for (sid in (dpSessions.keys + eqSessions.keys + virtSlots.keys + roomSlots.keys).toSortedSet()) {
+            sb.append(" [s").append(sid)
+            dpSessions[sid]?.let { dp ->
+                sb.append(" dp(en=").append(runCatching { dp.enabled }.getOrNull())
+                    .append(" ctl=").append(runCatching { dp.hasControl() }.getOrNull()).append(')')
+            }
+            eqSessions[sid]?.let { eq ->
+                sb.append(" eq(en=").append(runCatching { eq.enabled }.getOrNull())
+                    .append(" ctl=").append(runCatching { eq.hasControl() }.getOrNull()).append(')')
+            }
+            sb.append(' ').append(virtSlots[sid]?.describe() ?: "3d=off")
+            sb.append(' ').append(roomSlots[sid]?.describe() ?: "room=off")
+            sb.append(']')
+        }
+        val line = sb.toString()
+        if (line != lastStateLog) {
+            lastStateLog = line
+            android.util.Log.i("AudioEqState", "$phase $line")
+        }
+    }
+
+    private fun newVirtualizerSlot(sid: Int) = FxSlot<Virtualizer>(
+        name = "3d",
+        sid = sid,
+        handler = dspHandler,
+        create = { s ->
+            var found: Virtualizer? = null
+            for (prio in EFFECT_PRIORITIES) {
+                val cand = runCatching { Virtualizer(prio, s) }.getOrNull() ?: continue
+                if (runCatching { cand.hasControl() }.getOrDefault(false)) {
+                    found = cand
+                    break
+                }
+                runCatching { cand.release() }
+            }
+            found
+        },
+        applySettings = { v, key ->
+            val strength = key / 10
+            val speaker = key % 10 == 1
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                runCatching {
+                    v.forceVirtualizationMode(
+                        if (speaker) Virtualizer.VIRTUALIZATION_MODE_TRANSAURAL
+                        else Virtualizer.VIRTUALIZATION_MODE_BINAURAL
+                    )
+                }
+            }
+            v.setStrength(if (v.strengthSupported) strength.toShort() else 1000)
+        },
+        nudge = { v, key ->
+            val strength = (key / 10).coerceIn(1, 1000)
+            if (v.strengthSupported) {
+                val neighbour = if (strength >= 1000) strength - 10 else strength + 10
+                v.setStrength(neighbour.toShort())
+                v.setStrength(strength.toShort())
+            }
+        }
+    )
+
+    private fun newRoomSlot(sid: Int) = FxSlot<android.media.audiofx.PresetReverb>(
+        name = "room",
+        sid = sid,
+        handler = dspHandler,
+        create = { s -> RoomReverb.create(s) },
+        applySettings = { r, key -> RoomReverb.apply(r, key) }
+    )
 
     private fun interpolateHearingTo31(curve: PersonalHearingCurve, isRight: Boolean): DoubleArray {
         if (!curve.enabled) return DoubleArray(31)
@@ -2377,7 +2412,7 @@ class MasterEqEngine(
     fun getActiveSessionIds(): List<Int> =
         (dpSessions.keys + eqSessions.keys + knownSessions).distinct().sorted()
 
-    fun getActiveVirtualizerCount(): Int = virtualizerSessions.size
+    fun getActiveVirtualizerCount(): Int = virtSlots.values.count { it.effect != null }
 
     fun getActiveHardwareEffectCount(): Int = hardwareEffectSessions.size
 

@@ -646,3 +646,8 @@ Switched-on apps get no effects.	Eingeschaltete Apps bekommen keine Effekte.
 Switched-on apps get no effects. Only in Shizuku/Root mode.	Eingeschaltete Apps bekommen keine Effekte. Nur im Shizuku-/Root-Modus.
 MEDIA PLAYER DETECTION	MEDIEN-PLAYER-ERKENNUNG
 Not used (Legacy Mode)	Nicht genutzt (Legacy-Modus)
+Delete	Löschen
+Long-press your own preset to save or delete it	Eigenes Preset lange drücken: sichern oder löschen
+Save your current sound into this preset, or delete the preset. Deleting keeps your current sound.	Aktuellen Klang in dieses Preset sichern oder das Preset löschen. Beim Löschen bleibt dein aktueller Klang erhalten.
+~"{}"	„{1}“
+Save	Sichern

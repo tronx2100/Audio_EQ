@@ -123,4 +123,16 @@ class CompletePresetTest {
         assertEquals(3f, partial.enhancer.bassBoostDb)
         assertEquals(6f, partial.levelerBoostDb)
     }
+
+    @Test
+    fun `deleting the active preset keeps the current sound`() {
+        val repo = EqRepository(context)
+        val saved = repo.saveNewCustomPreset("Mein Klang", List(10) { 2f }, 0f, 0f)
+        repo.applyPreset(repo.presets.value.first { it.id == saved.id })
+        assertEquals("Mein Klang", repo.presets.value.first { it.id == saved.id }.name)
+        repo.deleteCustomPreset(saved.id)
+        assertTrue(repo.presets.value.none { it.id == saved.id })
+        assertEquals(List(10) { 2f }, repo.currentRouteProfile.value.bandGainsDb)
+        assertEquals("custom", repo.currentRouteProfile.value.presetId)
+    }
 }

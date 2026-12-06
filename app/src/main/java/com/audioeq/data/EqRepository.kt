@@ -500,8 +500,9 @@ class EqRepository(context: Context) {
     fun deleteCustomPreset(presetId: String) {
         dbHelper.deleteCustomPreset(presetId)
         _presets.value = dbHelper.loadAllPresets()
+        // deleting the active preset keeps the current sound; it just has no name any more
         if (_currentRouteProfile.value.presetId == presetId) {
-            flattenBands()
+            updateCurrentRouteProfile { it.copy(presetId = "custom") }
         }
     }
 

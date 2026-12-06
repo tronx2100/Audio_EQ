@@ -153,7 +153,8 @@ fun AudioEqScreen(
                         selectedPresetId = uiState.currentPresetId,
                         activePresetName = uiState.activePresetName,
                         onSelectPreset = { preset -> viewModel.selectPreset(preset) },
-                        onDeleteCustomPreset = { presetId -> viewModel.deleteCustomPreset(presetId) }
+                        onDeleteCustomPreset = { presetId -> viewModel.deleteCustomPreset(presetId) },
+                        onOverwriteCustomPreset = { id, name -> viewModel.overwriteCustomPreset(id, name) }
                     )
                 }
 

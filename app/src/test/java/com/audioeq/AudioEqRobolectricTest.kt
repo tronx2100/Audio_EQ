@@ -440,9 +440,11 @@ class AudioEqRobolectricTest {
             com.audioeq.audio.EnhancerConfig(bassEnabled = true, bassBoostDb = 6.0f)
         )
 
-        assertTrue("1 dB Bass Enhancer should lift 63 Hz by > 1.0 dB", curve1Db[idx63] > 1.0)
-        assertTrue("3 dB Bass Enhancer should exceed 1 dB at 63 Hz", curve3Db[idx63] > curve1Db[idx63] + 2.0)
-        assertTrue("6 dB Bass Enhancer should exceed 1 dB by at least 5.0 dB at 63 Hz", curve6Db[idx63] - curve1Db[idx63] >= 5.0)
+        // honest scale: the slider value is the lift at the kick (63 Hz), never more
+        for ((db, curve) in listOf(1.0 to curve1Db, 3.0 to curve3Db, 6.0 to curve6Db)) {
+            assertTrue("$db dB Bass Enhancer lifts 63 Hz by about its value", curve[idx63] in (0.9 * db)..(db + 0.001))
+            assertTrue("$db dB Bass Enhancer never exceeds its value", curve.all { it <= db + 0.001 })
+        }
         assertTrue("6 dB Bass Enhancer should deliver noticeable upper-bass lift at 100 Hz", curve6Db[idx100] > curve1Db[idx100] + 3.0)
     }
 

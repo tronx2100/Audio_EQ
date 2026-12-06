@@ -76,6 +76,8 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import com.audioeq.ui.l10n.Text
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import com.audioeq.ui.l10n.tr
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -149,7 +151,13 @@ fun SavePresetDialog(
 ) {
     val palette = LocalMonetPalette.current
     val activeCustom = customPresets.firstOrNull { it.id == activePresetId }
-    var presetName by remember { mutableStateOf(activeCustom?.name ?: "") }
+    // prefilled with the active preset's name, fully selected: typing replaces it, the cursor
+    // never sits in front of the old name
+    var nameField by remember {
+        val initial = activeCustom?.name ?: ""
+        mutableStateOf(TextFieldValue(initial, selection = TextRange(0, initial.length)))
+    }
+    val presetName = nameField.text
     var confirmOverwrite by remember { mutableStateOf<EqPreset?>(null) }
 
     // Saving under an existing name updates that preset instead of creating a duplicate.
@@ -185,8 +193,8 @@ fun SavePresetDialog(
                     color = palette.onVar
                 )
                 OutlinedTextField(
-                    value = presetName,
-                    onValueChange = { if (it.length <= 24) presetName = it },
+                    value = nameField,
+                    onValueChange = { if (it.text.length <= 24) nameField = it },
                     placeholder = { Text("e.g., Studio Tabla Live") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
@@ -210,7 +218,7 @@ fun SavePresetDialog(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 240.dp)
+                            .heightIn(max = 320.dp)
                             .clip(RoundedCornerShape(16.dp))
                             .border(1.dp, palette.outlineV.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
                             .testTag("save_preset_list"),
@@ -228,30 +236,26 @@ fun SavePresetDialog(
                                         }
                                     )
                                     .combinedClickable(
-                                        onClick = { presetName = preset.name },
+                                        onClick = {
+                                            nameField = TextFieldValue(preset.name, selection = TextRange(preset.name.length))
+                                        },
                                         onLongClick = { confirmOverwrite = preset }
                                     )
-                                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                                    .padding(horizontal = 14.dp, vertical = 11.dp)
                                     .testTag("save_preset_item_${preset.id}"),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = preset.name,
-                                        fontFamily = SpaceGroteskFontFamily,
-                                        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
-                                        fontSize = 14.sp,
-                                        color = if (isTarget) palette.onPrimaryC else palette.onSurface,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = preset.gainsDb.take(10).joinToString(" ") { compactBandGainLabel(it) },
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        fontSize = 10.sp,
-                                        color = if (isTarget) palette.onPrimaryC.copy(alpha = 0.75f) else palette.onVar,
-                                        maxLines = 1
-                                    )
-                                }
+                                // one line per preset: just the name
+                                Text(
+                                    text = preset.name,
+                                    fontFamily = SpaceGroteskFontFamily,
+                                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                                    fontSize = 15.sp,
+                                    color = if (isTarget) palette.onPrimaryC else palette.onSurface,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
                                 if (isActive) {
                                     Icon(
                                         imageVector = Icons.Default.Check,

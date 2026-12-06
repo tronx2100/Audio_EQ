@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -880,7 +881,7 @@ fun StatusBanner(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun PresetsCard(
     masterEnabled: Boolean = true,
@@ -889,9 +890,43 @@ fun PresetsCard(
     activePresetName: String,
     onSelectPreset: (PresetConfig) -> Unit,
     onDeleteCustomPreset: (String) -> Unit,
+    onOverwriteCustomPreset: (id: String, name: String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val palette = LocalMonetPalette.current
+    // long press on an own preset: one small question – delete, save the current sound into it, cancel
+    var confirmDelete by remember { mutableStateOf<PresetConfig?>(null) }
+
+    confirmDelete?.let { target ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            title = { Text("\"${target.name}\"") },
+            text = {
+                Text("Save your current sound into this preset, or delete the preset. Deleting keeps your current sound.")
+            },
+            confirmButton = {
+                Row {
+                    TextButton(
+                        onClick = {
+                            confirmDelete = null
+                            onDeleteCustomPreset(target.id)
+                        },
+                        modifier = Modifier.testTag("confirm_delete_preset_button")
+                    ) { Text("Delete", color = androidx.compose.material3.MaterialTheme.colorScheme.error) }
+                    TextButton(
+                        onClick = {
+                            confirmDelete = null
+                            onOverwriteCustomPreset(target.id, target.name)
+                        },
+                        modifier = Modifier.testTag("overwrite_preset_from_chip_button")
+                    ) { Text("Save") }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = null }) { Text("Cancel") }
+            }
+        )
+    }
 
     Surface(
         modifier = modifier
@@ -968,7 +1003,12 @@ fun PresetsCard(
                                 color = chipBorder,
                                 shape = RoundedCornerShape(999.dp)
                             )
-                            .clickable(enabled = masterEnabled) { onSelectPreset(preset) }
+                            .combinedClickable(
+                                enabled = masterEnabled,
+                                onClick = { onSelectPreset(preset) },
+                                // own presets: long press deletes (after asking) – no tiny × to hit by mistake
+                                onLongClick = if (preset.isBuiltIn) null else ({ confirmDelete = preset })
+                            )
                             .padding(horizontal = 16.dp, vertical = 9.dp)
                             .testTag("preset_chip_${preset.id}"),
                         verticalAlignment = Alignment.CenterVertically
@@ -981,20 +1021,15 @@ fun PresetsCard(
                             color = chipContent,
                             maxLines = 1
                         )
-                        if (!preset.isBuiltIn) {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Delete preset ${preset.name}",
-                                tint = chipContent.copy(alpha = 0.7f),
-                                modifier = Modifier
-                                    .size(14.dp)
-                                    .clickable { onDeleteCustomPreset(preset.id) }
-                                    .testTag("delete_preset_${preset.id}")
-                            )
-                        }
                     }
                 }
+            }
+            if (presets.any { !it.isBuiltIn }) {
+                Text(
+                    text = "Long-press your own preset to save or delete it",
+                    fontSize = 11.sp,
+                    color = palette.onVar
+                )
             }
         }
     }

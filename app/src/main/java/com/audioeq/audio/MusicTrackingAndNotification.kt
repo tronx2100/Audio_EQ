@@ -774,6 +774,26 @@ object MusicAppTracker {
 
     fun getBroadcastSessionIds(): Set<Int> = LinkedHashSet(broadcastMusicSessions.keys)
 
+    private val trackerStartedAtMs = System.currentTimeMillis()
+
+    /**
+     * Legacy mode: sessions that 3D and room are put on directly. Android pauses ("suspends") every
+     * global (session 0) effect except DynamicsProcessing as soon as any app has an effect on the
+     * playing session – on Motorola the Dolby "Music Listener" always does. So these effects have to
+     * sit on the player's own session, which music players announce by broadcast.
+     * Only allowed (not blacklisted) players; only sessions that are playing now or were announced
+     * since start (stored ones from earlier runs may be dead and would leave orphan effects).
+     */
+    fun getLegacyFxSessionIds(): Set<Int> {
+        val active = _activeMediaPackages.value
+        val result = LinkedHashSet<Int>()
+        for ((sid, s) in broadcastMusicSessions) {
+            if (!isPackageCurrentlyAllowed(s.packageName)) continue
+            if (s.packageName in active || s.updatedAtMs >= trackerStartedAtMs) result.add(sid)
+        }
+        return result
+    }
+
     fun getLegacyTargetSessionIds(musicOnly: Boolean = false): Set<Int> {
         val result = LinkedHashSet<Int>()
         for ((sid, session) in broadcastMusicSessions) {

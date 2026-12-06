@@ -637,14 +637,16 @@ object EnhancerDsp {
 
         for (i in 0 until 31) {
             val f = freqs[i]
-            val shelfGain = (boost * 1.15) / sqrt(1.0 + (f / 110.0).pow(4.0))
-            val kickPunchBell = (boost * 0.45) * exp(-0.5 * (ln(f / 63.0) / 0.42).pow(2.0))
-            val upperBassBody = (boost * 0.28) * exp(-0.5 * (ln(f / 100.0) / 0.34).pow(2.0))
+            // honest scale: the shown slider value is the highest lift (it used to reach 1.5×
+            // the value plus two extra bumps – "+3 dB" was really +7 dB and the bass drowned the mix)
+            val shelfGain = (boost * 0.80) / sqrt(1.0 + (f / 110.0).pow(4.0))
+            val kickPunchBell = (boost * 0.30) * exp(-0.5 * (ln(f / 63.0) / 0.42).pow(2.0))
+            val upperBassBody = (boost * 0.15) * exp(-0.5 * (ln(f / 100.0) / 0.34).pow(2.0))
             val mudRelief = -(boost * 0.14) * exp(-0.5 * (ln(f / 250.0) / 0.30).pow(2.0))
             val beaterSnap = (boost * 0.10) * exp(-0.5 * (ln(f / 2800.0) / 0.28).pow(2.0))
 
             result[i] = (shelfGain + kickPunchBell + upperBassBody + mudRelief + beaterSnap)
-                .coerceIn(-1.5, boost * 1.50)
+                .coerceIn(-1.5, boost)
         }
         return result
     }

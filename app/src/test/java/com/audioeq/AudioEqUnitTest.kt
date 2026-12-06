@@ -1,5 +1,6 @@
 package com.audioeq
 
+import com.audioeq.audio.GainPlan
 import com.audioeq.audio.AudioProfile
 import com.audioeq.audio.AutoEq
 import com.audioeq.audio.AutoEqManager
@@ -340,7 +341,7 @@ class AudioEqUnitTest {
         val bass31 = EnhancerDsp.computeBassEnhancer31(maxBassCfg)
         assertEquals(31, bass31.size)
         assertTrue("Bass Enhancer 31-band curve must stay within safe bounds", bass31.all { it in -1.5..9.0 })
-        assertTrue("Bass Enhancer at 6.0 dB must deliver strong punch in 40-63 Hz zone", bass31[3] >= 6.5 && bass31[5] >= 8.0)
+        assertTrue("Bass Enhancer at 6.0 dB lifts the 40-63 Hz kick zone by about 6 dB, not more", bass31[3] >= 5.0 && bass31[5] >= 5.4 && bass31.all { it <= 6.001 })
         for (i in 17 until 31) {
             assertTrue("Bass enhancer must not attenuate mids/treble", bass31[i] >= 0.0)
         }
@@ -562,36 +563,26 @@ class AudioEqUnitTest {
     }
 
     @Test
-    fun verifyLegacyModePreservesFullBandVolumeWithoutPreampDrop() {
+    fun bassHeadroomLeavesMildBassAloneAndTamesBigBoosts() {
         val flat = DoubleArray(31)
-        val flatTrim = MasterEqEngine.computeLegacyBassHeadroomDb(
-            targetL31 = flat,
-            targetR31 = flat,
-            cfg = EnhancerConfig()
-        )
-        assertEquals(0.0, flatTrim, 0.001)
+        assertEquals(0.0, GainPlan.bassHeadroomTrimDb(flat, flat, 0.0), 0.001)
 
-        val bass20Pct = DoubleArray(31) { idx -> if (idx in 0..5) 2.4 else 0.0 }
-        val bass20Trim = MasterEqEngine.computeLegacyBassHeadroomDb(
-            targetL31 = bass20Pct,
-            targetR31 = bass20Pct,
-            cfg = EnhancerConfig()
-        )
-        assertEquals("Legacy mode must not apply full-band volume drop on bass slider boosts", 0.0, bass20Trim, 0.001)
+        val mild = DoubleArray(31) { idx -> if (idx in 0..5) 2.4 else 0.0 }
+        assertEquals("mild bass boost keeps the full level", 0.0, GainPlan.bassHeadroomTrimDb(mild, mild, 0.0), 0.001)
 
-        val sub30Cfg = EnhancerConfig(
-            profile = AudioProfile.OFF,
-            subwooferEnabled = true,
-            subwooferIntensity = 0.35f,
-            virtualBassEnabled = true,
-            virtualBassStrength = 0.5f
-        )
-        val sub30Curve = EnhancerDsp.computeCombinedEnhancer31(sub30Cfg)
-        val sub30Trim = MasterEqEngine.computeLegacyBassHeadroomDb(
-            targetL31 = sub30Curve,
-            targetR31 = sub30Curve,
-            cfg = sub30Cfg
-        )
-        assertEquals("Legacy mode must rely on per-band MBC without full-band volume drop on subwoofer/virtual bass", 0.0, sub30Trim, 0.001)
+        val big = DoubleArray(31) { idx -> if (idx in 0..8) 12.0 else 0.0 }
+        val trim = GainPlan.bassHeadroomTrimDb(big, big, 0.0)
+        assertEquals(-4.8, trim, 0.001)
+
+        // a sub-bass-only boost (+11 dB at 31 Hz) costs much less overall level than main bass
+        val sub = DoubleArray(31) { idx -> if (idx in 0..2) 11.0 else 0.0 }
+        val subTrim = GainPlan.bassHeadroomTrimDb(sub, sub, 0.0)
+        assertTrue("sub-bass trim is mild: $subTrim", subTrim > -2.5 && subTrim < 0.0)
+
+        val trebleOnly = DoubleArray(31) { idx -> if (idx >= 25) 10.0 else 0.0 }
+        assertEquals("treble boosts are not trimmed", 0.0, GainPlan.bassHeadroomTrimDb(trebleOnly, trebleOnly, 0.0), 0.001)
+
+        val withPreamp = GainPlan.bassHeadroomTrimDb(mild, mild, 3.0)
+        assertTrue("positive input gain counts towards the bass level", withPreamp < 0.0)
     }
 }
