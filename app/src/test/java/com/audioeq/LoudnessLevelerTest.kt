@@ -71,7 +71,9 @@ class LoudnessLevelerTest {
             val s = LoudnessLeveler.settingsFor(b)
             for (inDb in listOf(1f, 3f, 6f)) {
                 val out = LoudnessLeveler.staticOutputDb(inDb, s)
-                assertTrue("boost $b at +$inDb: $out", out <= original(inDb) + 0.25f)
+                // 3:1 (calmer than 5:1, no pumping on bass) lets extreme overs pass up to ~0.7 dB
+                // more than the old limiter; GainPlan keeps big EQ boosts below full scale anyway
+                assertTrue("boost $b at +$inDb: $out", out <= original(inDb) + 0.75f)
             }
         }
     }

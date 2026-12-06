@@ -14,7 +14,7 @@ import kotlin.math.roundToInt
  *
  * Below T (quiet sources) the signal is raised by the full boost, above T the gain fades out until
  * it reaches 0 dB at full scale. Loud, already mastered radio therefore keeps its level, quiet
- * stations get louder. Above 0 dBFS the stage is stricter than the original 4:1 limiter (5:1).
+ * stations get louder. Ratio 3:1 (was 5:1, which pumped with bass).
  *
  * Earlier versions offered three strengths (ratio 4/5/7); they differed by less than 0.5 dB and
  * were removed. The stored `levelerStrength` value is kept for compatibility but ignored.
@@ -33,8 +33,12 @@ object LoudnessLeveler {
         val postGainDb: Float
     )
 
-    private const val RATIO = 5f
-    private const val RELEASE_MS = 1500f
+    // calm leveling: 3:1 with a lower threshold rides the level more gently than 5:1 (which ducked
+    // the whole mix on every bass hit) and still shrinks an 8 dB station gap to ~2.7 dB;
+    // 1 s release recovers without a long "swelling" in pauses
+    private const val RATIO = 3f
+    private const val RELEASE_MS = 1000f
+    private const val ATTACK_MS = 5f
 
     fun clampBoost(boostDb: Float): Float = boostDb.coerceIn(MIN_BOOST_DB, MAX_BOOST_DB)
 
@@ -60,8 +64,8 @@ object LoudnessLeveler {
         val g = clampBoost(boostDb)
         val threshold = -g * RATIO / (RATIO - 1f) + volumeOffsetDb.coerceIn(-MAX_VOLUME_OFFSET_DB, MAX_VOLUME_OFFSET_DB)
         return Settings(
-            // fast attack: no overshoot on transients; long release: calm, no pumping
-            attackMs = 2f,
+            // short attack: no overshoot past full scale (there is no stage after this one)
+            attackMs = ATTACK_MS,
             releaseMs = RELEASE_MS,
             ratio = RATIO,
             thresholdDb = threshold,

@@ -27,8 +27,9 @@ internal class FxSlot<T : AudioEffect>(
     /**
      * Optional: makes the effect really take [key] although it already "has" it. The NXP
      * virtualizer ignores an unchanged strength after it was hooked into the chain – it only
-     * became audible once the slider sent a *different* value. A nudge sends a neighbour value
-     * first, then the real one.
+     * became audible once the slider sent a *different* value. The nudge sets a neighbour value;
+     * [NUDGE_GAP_MS] later the real settings follow. The gap matters: the effect only looks at its
+     * values once per audio block (~43 ms), two quick calls look like "unchanged" to it.
      */
     private val nudge: ((fx: T, key: Int) -> Unit)? = null
 ) {
@@ -80,8 +81,8 @@ internal class FxSlot<T : AudioEffect>(
                             runCatching {
                                 fresh.enabled = true
                                 applySettings(fresh, key)
-                                nudge?.invoke(fresh, key)
                             }
+                            nudgeThenApply(fresh, gen)
                             log("settled key=$key enabled=${runCatching { fresh.enabled }.getOrNull()}")
                         }
                     }, REARM_GAP_MS)
@@ -92,7 +93,7 @@ internal class FxSlot<T : AudioEffect>(
                 handler.postDelayed({
                     val key = appliedKey
                     if (generation == gen && effect === fresh && key != null) {
-                        runCatching { nudge?.invoke(fresh, key) }
+                        nudgeThenApply(fresh, gen)
                         log("refreshed key=$key")
                     }
                 }, LATE_REFRESH_MS)
@@ -106,6 +107,16 @@ internal class FxSlot<T : AudioEffect>(
             runCatching { applySettings(current, wantKey) }
             appliedKey = wantKey
         }
+    }
+
+    private fun nudgeThenApply(fx: T, gen: Int) {
+        val n = nudge ?: return
+        val key = appliedKey ?: return
+        runCatching { n(fx, key) }
+        handler.postDelayed({
+            val k = appliedKey
+            if (generation == gen && effect === fx && k != null) runCatching { applySettings(fx, k) }
+        }, NUDGE_GAP_MS)
     }
 
     /** Next reconcile rebuilds the effect from scratch (device change, lost session, …). */
@@ -139,6 +150,7 @@ internal class FxSlot<T : AudioEffect>(
         const val SETTLE_DELAY_MS = 600L
         const val REARM_GAP_MS = 150L
         const val LATE_REFRESH_MS = 2000L
+        const val NUDGE_GAP_MS = 150L
         const val MAX_CREATE_FAILURES = 3
     }
 }

@@ -1392,10 +1392,13 @@ class MasterEqEngine(
         // trim keeps the overall level; peaks it may push over full scale are caught by a stricter
         // limiter below (instead of clipping, which was heard as distortion).
         // hearing correction and sound target are balanced the same way (energy-neutral + limiter)
-        val hearingActive = hearingL31.any { it > 0.05 } || hearingR31.any { it > 0.05 } ||
-            target31.any { abs(it) > 0.05 }
+        // The sound target (natural, warm, …) is NOT level-trimmed: it leaves the mids where they are
+        // (that is what we hear as loudness) – trimming by its bass energy made "natural" and "warm"
+        // sound like a level drop. Bass headroom is handled by GainPlan. Only the hearing correction
+        // is trimmed and gets the stricter limiter.
+        val hearingActive = hearingL31.any { it > 0.05 } || hearingR31.any { it > 0.05 }
         val hearingLoudnessTrim = if (hearingActive) {
-            val calNoHearing = DoubleArray(31) { calCurve[it].coerceIn(-15.0, 15.0) }
+            val calNoHearing = DoubleArray(31) { (calCurve[it] + target31[it]).coerceIn(-15.0, 15.0) }
             fun targetsWithout(user10: DoubleArray) = Dsp.compute31BandTargets(
                 userGains10 = user10,
                 cal31 = calNoHearing,
@@ -2366,9 +2369,9 @@ class MasterEqEngine(
         nudge = { v, key ->
             val strength = (key / 10).coerceIn(1, 1000)
             if (v.strengthSupported) {
-                val neighbour = if (strength >= 1000) strength - 10 else strength + 10
+                // only the neighbour here – FxSlot sends the real value one audio block later
+                val neighbour = if (strength >= 990) strength - 10 else strength + 10
                 v.setStrength(neighbour.toShort())
-                v.setStrength(strength.toShort())
             }
         }
     )
