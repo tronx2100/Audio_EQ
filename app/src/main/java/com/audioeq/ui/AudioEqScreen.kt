@@ -378,6 +378,7 @@ fun AudioEqScreen(
     }
 
     if (uiState.showSettingsSheet) {
+        val statusMessagesEnabled by viewModel.statusMessagesEnabled.collectAsState()
         SettingsAndDiagnosticsSheet(
             selectedMode = uiState.engineMode,
             shizukuState = uiState.shizukuState,
@@ -387,6 +388,8 @@ fun AudioEqScreen(
             balanceDb = uiState.balanceDb,
             usbBitPerfectEnabled = uiState.usbBitPerfectEnabled,
             compatibility10Band = uiState.compatibility10Band,
+            statusMessagesEnabled = statusMessagesEnabled,
+            onToggleStatusMessages = viewModel::setStatusMessagesEnabled,
             transientMode = uiState.transientMode,
             themeMode = uiState.themeMode,
             seedHex = uiState.seedHex,

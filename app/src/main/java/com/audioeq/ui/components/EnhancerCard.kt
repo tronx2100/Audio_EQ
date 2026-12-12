@@ -1,5 +1,6 @@
 package com.audioeq.ui.components
 
+import com.audioeq.ui.l10n.tr
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -15,6 +16,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +32,7 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.SpatialAudioOff
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Speaker
 import androidx.compose.material.icons.filled.SurroundSound
 import androidx.compose.material.icons.filled.Tune
@@ -141,40 +145,42 @@ fun EnhancerCard(
                             text = if (useKnobs) "Drag a knob to adjust" else "Tap an effect to adjust it",
                             fontSize = 13.sp,
                             color = palette.onVar,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
+                // small round reset icon – leaves the title and hint room to breathe
                 Box(
                     modifier = Modifier
+                        .size(40.dp)
                         .clip(RoundedCornerShape(999.dp))
                         .background(palette.sCont)
                         .border(1.dp, palette.outlineV, RoundedCornerShape(999.dp))
                         .clickable(enabled = enabled) { onResetAll() }
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
                         .testTag("enhancer_reset_button"),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "Reset",
-                        fontFamily = SpaceGroteskFontFamily,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 13.sp,
-                        color = palette.onSurface,
-                        maxLines = 1
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = tr("Reset"),
+                        tint = palette.onSurface,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
 
             Text(
-                text = "AUDIO PROFILE · ${activeRoute.label}".uppercase(Locale.US),
+                // translate first, then upper-case – an upper-cased English text has no translation
+                text = "${tr("Audio profile")} · ${tr(activeRoute.label)}".uppercase(Locale.getDefault()),
                 fontFamily = JetBrainsMonoFontFamily,
                 fontWeight = FontWeight.Medium,
                 fontSize = 11.sp,
-                letterSpacing = 1.4.sp,
-                color = palette.onVar
+                letterSpacing = 0.6.sp,
+                color = palette.onVar,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
 
             Row(
@@ -526,8 +532,11 @@ private fun EnhancerModuleContainer(
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
+                        // title and badge side by side; if both don't fit, the badge moves to the next line
+                        // (never breaks the title mid-word or squeezes the badge)
+                        @OptIn(ExperimentalLayoutApi::class)
+                        FlowRow(
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
@@ -537,10 +546,12 @@ private fun EnhancerModuleContainer(
                                 fontSize = 15.sp,
                                 color = palette.onSurface,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.align(Alignment.CenterVertically)
                             )
                             Box(
                                 modifier = Modifier
+                                    .align(Alignment.CenterVertically)
                                     .clip(RoundedCornerShape(999.dp))
                                     .background(if (checked) palette.primaryC else palette.sTop)
                                     .padding(horizontal = 9.dp, vertical = 2.dp),
@@ -561,7 +572,7 @@ private fun EnhancerModuleContainer(
                             text = subtitle,
                             fontSize = 12.sp,
                             color = palette.onVar,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }

@@ -148,7 +148,7 @@ fun AudioTrackSlider(
                     text = label,
                     fontSize = 13.sp,
                     color = palette.onVar,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
@@ -625,11 +625,6 @@ fun TopBarHeader(
         EngineMode.LEGACY -> true
     }
 
-    val subtitleText = if (masterEnabled) {
-        "$activePresetName · $modeStatusLabel"
-    } else {
-        "All features are off"
-    }
 
     Row(
         modifier = modifier
@@ -724,14 +719,37 @@ fun TopBarHeader(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = subtitleText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.onVar,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("top_subtitle_text")
-                )
+                // engine mode as a small tappable line under the title (opens the settings) –
+                // keeps the title readable on narrow screens
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable { onOpenSettings() }
+                        .padding(vertical = 2.dp)
+                        .testTag("engine_pill"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val dotColor = when {
+                        !masterEnabled -> palette.outline
+                        isModePrivilegeReady -> Color(0xFF4CAF50)
+                        else -> Color(0xFFFF9800)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(dotColor)
+                    )
+                    Text(
+                        text = if (masterEnabled) modeStatusLabel else "All features are off",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.onVar,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("top_subtitle_text")
+                    )
+                }
             }
         }
 
@@ -739,38 +757,6 @@ fun TopBarHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(palette.sCont)
-                    .border(1.dp, palette.outlineV, RoundedCornerShape(999.dp))
-                    .clickable { onOpenSettings() }
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
-                    .testTag("engine_pill"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                val dotColor = when {
-                    !masterEnabled -> palette.outline
-                    isModePrivilegeReady -> Color(0xFF4CAF50)
-                    else -> Color(0xFFFF9800)
-                }
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(dotColor)
-                )
-                Text(
-                    text = modeStatusLabel,
-                    fontFamily = SpaceGroteskFontFamily,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 12.sp,
-                    color = palette.onVar,
-                    maxLines = 1
-                )
-            }
-
             Box(
                 modifier = Modifier
                     .size(46.dp)
@@ -1167,11 +1153,12 @@ fun AutoEqCard(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "AUTOEQ · ${activeRoute.label}".uppercase(Locale.US),
+                            // translate first, then upper-case (an upper-cased English text has no translation)
+                            text = "AutoEq · ${com.audioeq.ui.l10n.tr(activeRoute.label)}".uppercase(Locale.getDefault()),
                             fontFamily = JetBrainsMonoFontFamily,
                             fontWeight = FontWeight.Medium,
                             fontSize = 11.sp,
-                            letterSpacing = 1.4.sp,
+                            letterSpacing = 0.6.sp,
                             color = palette.onVar,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -1186,7 +1173,7 @@ fun AutoEqCard(
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 16.sp,
                             color = if (isProfileActive) palette.primary else palette.onSurface,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("autoeq_active_name")
                         )

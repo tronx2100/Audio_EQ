@@ -207,26 +207,27 @@ fun EqualizerCard(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("eq_subtitle_text")
                         )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(palette.tertiaryC)
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                .testTag("route_badge"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = activeRoute.label,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 11.sp,
+                                color = palette.onTertiaryC,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
 
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(palette.tertiaryC)
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                        .testTag("route_badge"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = activeRoute.label,
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 11.sp,
-                        color = palette.onTertiaryC,
-                        maxLines = 1
-                    )
-                }
             }
 
             Row(
@@ -674,9 +675,10 @@ fun ToneCard(
                 }
                 V7SegmentedRow(
                     options = listOf(
-                        0.6f to "Light 0.6×",
-                        1.0f to "Standard 1.0×",
-                        1.3f to "Deep+ 1.3×"
+                        // the exact factor is shown right above, the chips only need the word
+                        0.6f to "Mild",
+                        1.0f to "Standard",
+                        1.3f to "Deep+"
                     ),
                     selectedValue = selectedIntensityBucket,
                     enabled = masterEnabled,
@@ -819,14 +821,15 @@ fun <T> V7SegmentedRow(
                     .clip(RoundedCornerShape(12.dp))
                     .background(bg)
                     .clickable(enabled = enabled) { onSelect(value) }
-                    .padding(vertical = 10.dp, horizontal = 6.dp),
+                    .padding(vertical = 10.dp, horizontal = 2.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = label,
                     fontFamily = SpaceGroteskFontFamily,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    fontSize = 13.sp,
+                    // four choices in one row: a touch smaller so words like "Natürlich" fit
+                    fontSize = if (options.size >= 4) 12.sp else 13.sp,
                     color = fg,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

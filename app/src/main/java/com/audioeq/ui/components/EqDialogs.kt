@@ -1422,6 +1422,8 @@ fun SettingsAndDiagnosticsSheet(
     excludedPackages: Set<String> = emptySet(),
     legacyGlobalMixMode: LegacyGlobalMixMode = LegacyGlobalMixMode.AUTO,
     useKnobs: Boolean = false,
+    statusMessagesEnabled: Boolean = true,
+    onToggleStatusMessages: (Boolean) -> Unit = {},
     stftFrameDurationMs: Float = 40.0f,
     onSelectMode: (EngineMode) -> Unit,
     onSelectLegacyGlobalMixMode: (LegacyGlobalMixMode) -> Unit = {},
@@ -1655,7 +1657,8 @@ fun SettingsAndDiagnosticsSheet(
                         else ->
                             "Shizuku: ${shizukuState.name} (${shizukuPrivilege.ifBlank { "none" }})"
                     }
-                    Row(
+                    // status on top, action below – both stay readable on narrow screens
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
@@ -1664,15 +1667,13 @@ fun SettingsAndDiagnosticsSheet(
                             .clickable { onShizukuAction() }
                             .padding(horizontal = 12.dp, vertical = 9.dp)
                             .testTag("shizuku_action_button"),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
                             text = statusLabel,
                             fontSize = 12.sp,
                             color = palette.onVar,
-                            modifier = Modifier.weight(1f).padding(end = 8.dp),
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
@@ -2306,6 +2307,17 @@ fun SettingsAndDiagnosticsSheet(
             }
 
             SettingsGroupCard(title = "APPEARANCE") {
+                V7SwitchRow(
+                    title = "Status messages",
+                    subtitle = "Short notes at the top of the screen. Problems are always shown.",
+                    checked = statusMessagesEnabled,
+                    enabled = true,
+                    onCheckedChange = onToggleStatusMessages,
+                    testTag = "status_messages_switch"
+                )
+
+                HorizontalDivider(color = palette.outlineV.copy(alpha = 0.5f))
+
                 V7SwitchRow(
                     title = "Use knobs instead of sliders",
                     subtitle = "Replaces enhancer & subwoofer sliders with rotary knobs (0 = off)",

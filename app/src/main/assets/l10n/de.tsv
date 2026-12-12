@@ -77,8 +77,8 @@ USB DAC	USB-DAC
 # ---------- Tone card ----------
 Tone	Klang
 Tilt, intensity and contour	Neigung, Intensität und Kontur
-Bass tilt	Bass-Neigung
-Treble tilt	Höhen-Neigung
+Bass tilt	Bass
+Treble tilt	Höhen
 Intensity	Intensität
 Light 0.6×	Leicht 0,6×
 Standard 1.0×	Standard 1,0×
@@ -88,9 +88,9 @@ Volume contour	Lautstärke-Kontur
 Lifts bass and treble at low volume	Hebt Bass und Höhen bei geringer Lautstärke an
 
 # ---------- Enhancers ----------
-Audio Enhancers	Audio-Enhancer
-Drag a knob to adjust	Zum Einstellen einen Drehregler ziehen
-Tap an effect to adjust it	Tippe auf einen Effekt, um ihn einzustellen
+Audio Enhancers	Effekte
+Drag a knob to adjust	Drehregler ziehen zum Einstellen
+Tap an effect to adjust it	Effekt antippen zum Einstellen
 Reset	Zurücksetzen
 AUDIO PROFILE	AUDIOPROFIL
 Bass Enhancer	Bass-Enhancer
@@ -101,12 +101,12 @@ Deep Bass	Tiefbass
 Resonant sub-bass shelf & dynamic kick envelope	Resonanter Subbass-Shelf & dynamische Kick-Hüllkurve
 Low-shelf punch & dynamic transient boost	Low-Shelf-Punch & dynamische Transientenanhebung
 Low-shelf & punch gain	Low-Shelf- & Punch-Verstärkung
-Virtual Bass Synthesizer	Virtueller Bass-Synthesizer
+Virtual Bass Synthesizer	Virtueller Bass
 Psychoacoustic sub-bass for small speakers	Psychoakustischer Subbass für kleine Lautsprecher
 Harmonic overtones	Harmonische Obertöne
 Vocal clarity boost & low-mid mud reduction	Mehr Stimmklarheit & weniger Matsch in den unteren Mitten
 Speech intelligibility	Sprachverständlichkeit
-3D Surround Virtualizer	3D-Surround-Virtualizer
+3D Surround Virtualizer	3D-Surround
 Binaural soundstage & crossfeed	Binaurale Bühne & Crossfeed
 Soundstage width	Bühnenbreite
 Off	Aus
@@ -159,7 +159,7 @@ Deep sub-bass synthesizer & cabinet air slam	Tiefer Subbass-Synthesizer & Gehäu
 Cabinet drive & port slam	Gehäuse-Antrieb & Port-Druck
 Sub-octave synthesizer	Suboktav-Synthesizer
 Low-pass crossover	Tiefpass-Frequenzweiche
-Fletcher-Munson equal-loudness	Fletcher-Munson-Gehörrichtige Lautstärke
+Fletcher-Munson equal-loudness	Gehörrichtige Lautstärke
 Scales sub-port pressure at lower levels	Passt den Sub-Druck bei geringer Lautstärke an
 ~{}% mix	{1} % Mix
 
@@ -167,8 +167,8 @@ Scales sub-port pressure at lower levels	Passt den Sub-Druck bei geringer Lautst
 AutoEq	AutoEq
 AUTOEQ	AUTOEQ
 Clear	Leeren
-ParametricEQ (Engine)	ParametricEQ (Engine)
-FixedBandEQ (10 sliders)	FixedBandEQ (10 Regler)
+ParametricEQ (Engine)	Parametrisch
+FixedBandEQ (10 sliders)	10 Regler
 Search AutoEq	AutoEq durchsuchen
 ~Applied: {} ({})	Angewendet: {1} ({2})
 ~{} profiles	{1} Profile
@@ -657,3 +657,8 @@ Save	Sichern
 phone speaker	Handy-Lautsprecher
 Long-press a preset: standard for this device, save or delete	Preset lange drücken: Standard fürs Gerät, sichern oder löschen
 Save settings	Einstellungen speichern
+Mild	Leicht
+Deep+	Tief+
+Audio profile	Audioprofil
+Status messages	Statusmeldungen
+Short notes at the top of the screen. Problems are always shown.	Kurze Hinweise oben im Bildschirm. Probleme werden immer angezeigt.

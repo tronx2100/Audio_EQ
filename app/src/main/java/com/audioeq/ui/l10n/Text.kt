@@ -19,6 +19,15 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.material3.Text as M3Text
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
+
+/**
+ * Long German words ("Bluetooth-Absolutlautstärke") must not break at a random letter:
+ * hyphenate properly at syllables instead.
+ */
+private fun TextStyle.withHyphenation(): TextStyle =
+    merge(TextStyle(hyphens = Hyphens.Auto, lineBreak = LineBreak.Paragraph))
 
 /** Translates [text] into the current UI language (see [L10n]). */
 @Composable
@@ -66,7 +75,7 @@ fun Text(
         maxLines = maxLines,
         minLines = minLines,
         onTextLayout = onTextLayout,
-        style = style
+        style = style.withHyphenation()
     )
 }
 
@@ -112,6 +121,6 @@ fun Text(
         minLines = minLines,
         inlineContent = inlineContent,
         onTextLayout = onTextLayout,
-        style = style
+        style = style.withHyphenation()
     )
 }

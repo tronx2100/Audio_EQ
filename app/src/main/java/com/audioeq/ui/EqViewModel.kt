@@ -130,6 +130,8 @@ data class EqUiState(
 class EqViewModel(application: Application) : AndroidViewModel(application) {
 
     companion object {
+        private const val KEY_STATUS_MESSAGES = "status_messages_enabled"
+        private const val KEY_SYSTEM_EQ_TIP_SEEN = "system_eq_tip_seen"
         internal const val PREFS_ONBOARDING = "audio_eq_onboarding"
         internal const val KEY_SYSTEM_EQ_WARNING_ACK = "system_eq_warning_ack"
     }
@@ -208,9 +210,26 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
     private val _showCalibrationSheet = MutableStateFlow(false)
     private val _showSettingsSheet = MutableStateFlow(false)
 
+    // ---- status messages at the top ----
+    // The "disable system EQ" tip shows until it is dismissed once. Everything else can be switched
+    // off in the settings; only real problems (failed, not running, …) still show then.
+    private val uiPrefs = application.getSharedPreferences("audioeq_ui", android.content.Context.MODE_PRIVATE)
+    private val systemEqTip = application.getString(R.string.banner_disable_system_eq_tip)
+    private val _statusMessagesEnabled = MutableStateFlow(uiPrefs.getBoolean(KEY_STATUS_MESSAGES, true))
+    val statusMessagesEnabled: StateFlow<Boolean> = _statusMessagesEnabled
     private val _statusBanner = MutableStateFlow<String?>(
-        application.getString(R.string.banner_disable_system_eq_tip)
+        systemEqTip.takeIf { _statusMessagesEnabled.value && !uiPrefs.getBoolean(KEY_SYSTEM_EQ_TIP_SEEN, false) }
     )
+
+    private fun showBanner(message: String?, important: Boolean = false) {
+        if (message == null || important || _statusMessagesEnabled.value) _statusBanner.value = message
+    }
+
+    fun setStatusMessagesEnabled(enabled: Boolean) {
+        uiPrefs.edit().putBoolean(KEY_STATUS_MESSAGES, enabled).apply()
+        _statusMessagesEnabled.value = enabled
+        if (!enabled) _statusBanner.value = null
+    }
     private val _githubUpdateState = MutableStateFlow<GitHubUpdateState>(GitHubUpdateState.Idle)
     private val _isEqEnabled = MutableStateFlow(true)
     private val _editingRightChannel = MutableStateFlow(false)
@@ -776,7 +795,7 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
                 preampDb = 0f
             )
         }
-        _statusBanner.value = "Cleared AutoEq profile"
+        showBanner("Cleared AutoEq profile")
     }
 
     fun refreshAutoEqDatabase() {
@@ -785,14 +804,14 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 val updated = autoEqRepository.refreshIndex { status ->
-                    _statusBanner.value = status
+                    showBanner(status)
                 }
                 if (updated.isNotEmpty()) {
                     _autoEqIndex.value = updated
-                    _statusBanner.value = "Updated AutoEq database (${updated.size} profiles)"
+                    showBanner("Updated AutoEq database (${updated.size} profiles)")
                 }
             } catch (e: Exception) {
-                _statusBanner.value = "AutoEq update failed: ${e.message ?: "offline"}"
+                showBanner("AutoEq update failed: ${e.message ?: "offline"}", important = true)
             } finally {
                 _autoEqLoading.value = false
             }
@@ -847,7 +866,7 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                     val clipNote = if (t.clipped) " (±12 dB band limit clamped)" else ""
-                    _statusBanner.value = "Applied ${entry.name} (${entry.source}) FixedBandEQ to 10 sliders · Preamp ${String.format("%.1f", t.preampDb)} dB$clipNote"
+                    showBanner("Applied ${entry.name} (${entry.source}) FixedBandEQ to 10 sliders · Preamp ${String.format("%.1f", t.preampDb)} dB$clipNote")
                 } else {
                     val paramText = autoEqRepository.fetch(entry, AutoEqKind.PARAMETRIC)
                     val p = AutoEqParser.parseParametric(paramText)
@@ -893,10 +912,10 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
                         opMode == OperatingMode.LEGACY_TIER1_EQ -> "Legacy 5-Band Native EQ (Low accuracy)"
                         else -> "31-Band DynamicsProcessing"
                     }
-                    _statusBanner.value = "Applied ${entry.name} (${entry.source}) via $modeDesc · Preamp ${String.format("%.1f", safePreamp)} dB"
+                    showBanner("Applied ${entry.name} (${entry.source}) via $modeDesc · Preamp ${String.format("%.1f", safePreamp)} dB")
                 }
             } catch (e: Exception) {
-                _statusBanner.value = "Could not apply AutoEq for ${entry.name}: ${e.message ?: "parse error"}"
+                showBanner("Could not apply AutoEq for ${entry.name}: ${e.message ?: "parse error"}", important = true)
             } finally {
                 _autoEqLoading.value = false
             }
@@ -947,7 +966,7 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
                     vocalPresenceBoost = 0f
                 )
             }
-            _statusBanner.value = "Applied AutoEq: ${sel.name} (${sel.source}) · Preamp ${String.format("%.1f", safePreamp)} dB"
+            showBanner("Applied AutoEq: ${sel.name} (${sel.source}) · Preamp ${String.format("%.1f", safePreamp)} dB")
         }
     }
 
@@ -993,9 +1012,9 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
                 val route = repository.activeRoute.value
                 repository.saveSpeakerCalibration(route.id, res.measured31Db, res.correction31Db)
                 repository.updateCurrentRouteProfile { it.copy(speakerCalibrationEnabled = true) }
-                _statusBanner.value = "Speaker calibrated: ${res.statusMessage}"
+                showBanner("Speaker calibrated: ${res.statusMessage}")
             } else {
-                _statusBanner.value = res.statusMessage
+                showBanner(res.statusMessage)
             }
         }
     }
@@ -1050,7 +1069,7 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
         )
         repository.updateCurrentRouteProfile { it.copy(limiterCeilingDb = spec.peakCeilingDb) }
         if (profile != AudioProfile.OFF) {
-            _statusBanner.value = "${profile.label} profile adapted for ${spec.endpointName} (PEAK=${spec.peakQ8}, VOLMAX=${spec.volmaxQ4})"
+            showBanner("${profile.label} profile adapted for ${spec.endpointName} (PEAK=${spec.peakQ8}, VOLMAX=${spec.volmaxQ4})")
         }
     }
 
@@ -1249,7 +1268,7 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
         val peq = AutoEq.parsePeq(rawText)
         val geq = if (peq.isEmpty()) AutoEq.parseGraphicEq(rawText) else emptyList()
         if (peq.isEmpty() && geq.isEmpty()) {
-            _statusBanner.value = "No valid ParametricEQ or GraphicEQ lines found."
+            showBanner("No valid ParametricEQ or GraphicEQ lines found.", important = true)
             return
         }
         val safeId = "import_" + System.currentTimeMillis().toString().takeLast(6)
@@ -1282,7 +1301,7 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
                 preampDb = safePreamp
             )
         }
-        _statusBanner.value = "Imported & applied: $cleanName (Preamp ${String.format("%.1f", safePreamp)} dB)"
+        showBanner("Imported & applied: $cleanName (Preamp ${String.format("%.1f", safePreamp)} dB)")
     }
 
     fun exportActiveCorrectionText(): String {
@@ -1326,21 +1345,21 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
                         viewModelScope.launch(Dispatchers.IO) {
                             shizukuManager.ensureBoundAndGrantPermissions()
                             engineController.triggerImmediateSessionSync()
-                            _statusBanner.value = "ADB / Shizuku applied — ${shizukuManager.privilege()} active"
+                            showBanner("ADB / Shizuku applied — ${shizukuManager.privilege()} active")
                         }
                     }
                     ShizukuState.NEEDS_PERMISSION,
                     ShizukuState.DENIED_PERMANENTLY -> {
-                        _statusBanner.value = "Applying Shizuku permission — please allow prompt"
+                        showBanner("Applying Shizuku permission — please allow prompt")
                         shizukuManager.requestPermission()
                         engineController.triggerImmediateSessionSync()
                     }
                     ShizukuState.NOT_RUNNING -> {
-                        _statusBanner.value = "Shizuku service is not running — tap 'Open Shizuku App' to start it"
+                        showBanner("Shizuku service is not running — tap 'Open Shizuku App' to start it", important = true)
                         engineController.triggerImmediateSessionSync()
                     }
                     ShizukuState.NOT_INSTALLED -> {
-                        _statusBanner.value = "Shizuku is not installed — tap 'Install Shizuku' or grant DUMP via ADB"
+                        showBanner("Shizuku is not installed — tap 'Install Shizuku' or grant DUMP via ADB", important = true)
                         engineController.triggerImmediateSessionSync()
                     }
                     else -> {
@@ -1352,7 +1371,7 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
                 pendingDesiredMode = null
                 repository.setEngineMode(EngineMode.LEGACY)
                 engineController.triggerImmediateSessionSync()
-                _statusBanner.value = "Legacy mode active"
+                showBanner("Legacy mode active")
             }
         }
     }
@@ -1370,13 +1389,13 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
                 repository.setEngineMode(EngineMode.ROOT)
                 shizukuManager.ensureBoundAndGrantPermissions()
                 engineController.triggerImmediateSessionSync()
-                _statusBanner.value = "Shizuku Root (${shizukuManager.privilege()}) applied — Root engine active"
+                showBanner("Shizuku Root (${shizukuManager.privilege()}) applied — Root engine active")
             } else {
                 pendingDesiredMode = null
                 repository.setEngineMode(EngineMode.ADB_SHIZUKU)
                 shizukuManager.ensureBoundAndGrantPermissions()
                 engineController.triggerImmediateSessionSync()
-                _statusBanner.value = "Shizuku permission applied — ${shizukuManager.privilege()} active"
+                showBanner("Shizuku permission applied — ${shizukuManager.privilege()} active")
             }
         } else {
             shizukuManager.ensureBoundAndGrantPermissions()
@@ -1391,7 +1410,7 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun verifyAndActivateRootMode() {
-        _statusBanner.value = "Applying Root (su) permission…"
+        showBanner("Applying Root (su) permission…")
         viewModelScope.launch(Dispatchers.IO) {
             shizukuManager.refreshStatus()
             val rootGranted = shizukuManager.verifyRootAccess(timeoutMs = 10_000L)
@@ -1400,17 +1419,17 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
                 repository.setEngineMode(EngineMode.ROOT)
                 shizukuManager.ensureBoundAndGrantPermissions()
                 engineController.triggerImmediateSessionSync()
-                _statusBanner.value = "Root (${shizukuManager.privilege()}) applied — Root engine active"
+                showBanner("Root (${shizukuManager.privilege()}) applied — Root engine active")
             } else if (shizukuManager.state.value == ShizukuState.NEEDS_PERMISSION ||
                 shizukuManager.state.value == ShizukuState.DENIED_PERMANENTLY
             ) {
                 repository.setEngineMode(EngineMode.ROOT)
                 shizukuManager.requestPermission()
-                _statusBanner.value = "Waiting for Shizuku / Root (su) permission…"
+                showBanner("Waiting for Shizuku / Root (su) permission…")
             } else if (shizukuManager.hasPreviousRootGrant()) {
                 repository.setEngineMode(EngineMode.ROOT)
                 engineController.triggerImmediateSessionSync()
-                _statusBanner.value = "Root mode active — awaiting su response (standard EQ active)"
+                showBanner("Root mode active — awaiting su response (standard EQ active)")
             } else {
                 val fallback = if (shizukuManager.state.value == ShizukuState.READY) {
                     EngineMode.ADB_SHIZUKU
@@ -1419,7 +1438,7 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 repository.setEngineMode(fallback)
                 engineController.triggerImmediateSessionSync()
-                _statusBanner.value = "Root (su) not detected — using ${fallback.shortTitle} (${shizukuManager.privilege()})"
+                showBanner("Root (su) not detected — using ${fallback.shortTitle} (${shizukuManager.privilege()})", important = true)
             }
         }
     }
@@ -1471,16 +1490,16 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
                 } else {
                     EngineMode.ADB_SHIZUKU
                 }
-                _statusBanner.value = "Opening Shizuku permission prompt…"
+                showBanner("Opening Shizuku permission prompt…")
                 shizukuManager.requestPermission()
             }
             ShizukuState.NOT_RUNNING -> {
                 pendingDesiredMode = EngineMode.ADB_SHIZUKU
-                _statusBanner.value = "Opening Shizuku app…"
+                showBanner("Opening Shizuku app…")
                 shizukuManager.launchShizukuApp()
             }
             ShizukuState.NOT_INSTALLED -> {
-                _statusBanner.value = "Opening Shizuku download page…"
+                showBanner("Opening Shizuku download page…")
                 shizukuManager.openPlayStoreForShizuku()
             }
             ShizukuState.READY -> {
@@ -1489,13 +1508,13 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
                         shizukuManager.verifyRootAccess()
                         shizukuManager.ensureBoundAndGrantPermissions()
                         engineController.triggerImmediateSessionSync()
-                        _statusBanner.value = "Shizuku Root (${shizukuManager.privilege()}) active & synced"
+                        showBanner("Shizuku Root (${shizukuManager.privilege()}) active & synced")
                     } else {
                         pendingDesiredMode = null
                         repository.setEngineMode(EngineMode.ADB_SHIZUKU)
                         shizukuManager.ensureBoundAndGrantPermissions()
                         engineController.triggerImmediateSessionSync()
-                        _statusBanner.value = "Shizuku (${shizukuManager.privilege()}) connected & active"
+                        showBanner("Shizuku (${shizukuManager.privilege()}) connected & active")
                     }
                 }
             }
@@ -1513,14 +1532,14 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
         if (trimmed.isNotEmpty()) {
             repository.setExcludedPackages(repository.excludedPackages.value + trimmed)
             engineController.triggerImmediateSessionSync()
-            _statusBanner.value = "Excluded $trimmed"
+            showBanner("Excluded $trimmed")
         }
     }
 
     fun clearExcludedPackages() {
         repository.clearExcludedPackages()
         engineController.triggerImmediateSessionSync()
-        _statusBanner.value = "No app excluded any more"
+        showBanner("No app excluded any more")
     }
 
     fun setLegacyGlobalMixMode(mode: LegacyGlobalMixMode) {
@@ -1644,21 +1663,22 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
             highPassHz = s.highPassHz
         )
         val name = repository.presets.value.firstOrNull { it.id == presetId }?.name ?: "preset"
-        _statusBanner.value = if (ok) "Updated preset \"$name\"" else "Could not update preset"
+        showBanner(if (ok) "Updated preset \"$name\"" else "Could not update preset", important = true)
         _showSavePresetDialog.value = false
     }
 
     fun exportSettings(uri: android.net.Uri) {
         viewModelScope.launch(Dispatchers.IO) {
-            _statusBanner.value = try {
+            val (message, failed) = try {
                 val json = repository.exportSettingsJson(com.audioeq.BuildConfig.VERSION_NAME)
                 val out = getApplication<Application>().contentResolver.openOutputStream(uri, "wt")
                     ?: throw java.io.IOException("Cannot open file for writing")
                 out.use { it.write(json.toByteArray(Charsets.UTF_8)) }
-                "Settings exported"
+                "Settings exported" to false
             } catch (e: Exception) {
-                "Export failed: ${e.message ?: e.javaClass.simpleName}"
+                "Export failed: ${e.message ?: e.javaClass.simpleName}" to true
             }
+            showBanner(message, important = failed)
         }
     }
 
@@ -1682,7 +1702,7 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
                 kotlinx.coroutines.delay(1200)
                 restartApp(app)
             } catch (e: Exception) {
-                _statusBanner.value = "Import failed: ${e.message ?: e.javaClass.simpleName}"
+                showBanner("Import failed: ${e.message ?: e.javaClass.simpleName}", important = true)
             }
         }
     }
@@ -1713,6 +1733,7 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun dismissBanner() {
+        if (_statusBanner.value == systemEqTip) uiPrefs.edit().putBoolean(KEY_SYSTEM_EQ_TIP_SEEN, true).apply()
         _statusBanner.value = null
     }
 
