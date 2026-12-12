@@ -37,6 +37,24 @@ class EqRepository(context: Context) {
     private val _activeDeviceKey = MutableStateFlow(prefs.getString(KEY_ACTIVE_DEVICE_KEY, "speaker:builtin") ?: "speaker:builtin")
     val activeDeviceKey: StateFlow<String> = _activeDeviceKey.asStateFlow()
 
+    // ---- standard preset per output device ----
+    // A device can have one preset it always starts with when it connects (set explicitly by the
+    // user). Without one it keeps its last sound, as before.
+    private fun defaultPresetPrefKey(deviceKey: String) = "$DEVICE_DEFAULT_PRESET_PREFIX$deviceKey"
+    private val _deviceDefaultPresetId = MutableStateFlow(prefs.getString(defaultPresetPrefKey(_activeDeviceKey.value), null))
+    /** standard preset of the CURRENT device, or null */
+    val deviceDefaultPresetId: StateFlow<String?> = _deviceDefaultPresetId.asStateFlow()
+
+    fun deviceDefaultPresetIdFor(deviceKey: String): String? =
+        prefs.getString(defaultPresetPrefKey(deviceKey), null)
+
+    /** Sets (or with null removes) the standard preset of the current device. */
+    fun setDeviceDefaultPreset(presetId: String?) {
+        val key = defaultPresetPrefKey(_activeDeviceKey.value)
+        prefs.edit().apply { if (presetId == null) remove(key) else putString(key, presetId) }.apply()
+        _deviceDefaultPresetId.value = presetId
+    }
+
     private val _presets = MutableStateFlow(dbHelper.loadAllPresets())
     val presets: StateFlow<List<EqPreset>> = _presets.asStateFlow()
 
@@ -151,6 +169,7 @@ class EqRepository(context: Context) {
     }
 
     companion object {
+        const val DEVICE_DEFAULT_PRESET_PREFIX = "device_default_preset_"
         private const val KEY_ENGINE_MODE = "engine_mode"
         private const val KEY_MASTER_ENABLED = "master_enabled"
         private const val KEY_ACTIVE_ROUTE = "active_route"
@@ -354,6 +373,7 @@ class EqRepository(context: Context) {
         _enhancerConfig.value = dbHelper.loadEnhancerConfig(normalizedKey)
         _deviceIntensity.value = loadDeviceIntensity(normalizedKey)
         _hearingProfile.value = dbHelper.loadHearingProfile(normalizedKey)
+        _deviceDefaultPresetId.value = deviceDefaultPresetIdFor(normalizedKey)
     }
 
     fun updateCurrentRouteProfile(transform: (RouteMemoryProfile) -> RouteMemoryProfile) {
@@ -504,6 +524,10 @@ class EqRepository(context: Context) {
         if (_currentRouteProfile.value.presetId == presetId) {
             updateCurrentRouteProfile { it.copy(presetId = "custom") }
         }
+        // devices that had it as their standard preset simply have none any more
+        val stale = prefs.all.filter { (k, v) -> k.startsWith(DEVICE_DEFAULT_PRESET_PREFIX) && v == presetId }.keys
+        if (stale.isNotEmpty()) prefs.edit().apply { stale.forEach { remove(it) } }.apply()
+        if (_deviceDefaultPresetId.value == presetId) _deviceDefaultPresetId.value = null
     }
 
     fun registerCustomHeadphoneProfile(profile: HeadphoneProfile) {

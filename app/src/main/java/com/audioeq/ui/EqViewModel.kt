@@ -157,7 +157,17 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
         scope = viewModelScope,
         onRouteChanged = { route, devKey, prodName ->
             android.util.Log.i("AudioEqRoute", "switching profile to $route ($devKey, ${prodName ?: "-"})")
+            val deviceChanged = repository.activeDeviceKey.value != devKey.trim().ifEmpty { route.id }
             repository.switchOutputRoute(route, devKey)
+            // a device with a standard preset always starts with it when it (re)connects
+            if (deviceChanged) {
+                repository.deviceDefaultPresetId.value
+                    ?.let { id -> repository.presets.value.firstOrNull { it.id == id } }
+                    ?.let { preset ->
+                        android.util.Log.i("AudioEqRoute", "loading standard preset \"${preset.name}\" of $devKey")
+                        selectPreset(preset)
+                    }
+            }
             val currentEnh = repository.enhancerConfig.value
             if (currentEnh.profile != AudioProfile.OFF) {
                 val adapted = EnhancerDsp.applyProfileForRoute(currentEnh, currentEnh.profile, route)
@@ -1720,6 +1730,13 @@ class EqViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteCustomPreset(presetId: String) {
         repository.deleteCustomPreset(presetId)
+    }
+
+    /** standard preset of the connected device (null = none, the device keeps its last sound) */
+    val deviceDefaultPresetId: StateFlow<String?> = repository.deviceDefaultPresetId
+
+    fun setDeviceDefaultPreset(presetId: String?) {
+        repository.setDeviceDefaultPreset(presetId)
     }
 
     fun setEqEnabled(enabled: Boolean) {

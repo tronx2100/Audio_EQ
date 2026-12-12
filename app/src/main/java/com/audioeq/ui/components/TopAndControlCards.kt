@@ -891,39 +891,69 @@ fun PresetsCard(
     onSelectPreset: (PresetConfig) -> Unit,
     onDeleteCustomPreset: (String) -> Unit,
     onOverwriteCustomPreset: (id: String, name: String) -> Unit = { _, _ -> },
+    /** standard preset of the connected device (loaded whenever it connects), null = none */
+    deviceDefaultPresetId: String? = null,
+    /** name of the connected output device, e.g. "TRUEFREE Clip C10" */
+    deviceLabel: String = "",
+    onSetDeviceDefault: (presetId: String?) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val palette = LocalMonetPalette.current
-    // long press on an own preset: one small question – delete, save the current sound into it, cancel
+    // long press on a preset: one small question – standard for this device, save, delete, cancel
     var confirmDelete by remember { mutableStateOf<PresetConfig?>(null) }
 
     confirmDelete?.let { target ->
+        val isDefault = target.id == deviceDefaultPresetId
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmDelete = null },
             title = { Text("\"${target.name}\"") },
             text = {
-                Text("Save your current sound into this preset, or delete the preset. Deleting keeps your current sound.")
-            },
-            confirmButton = {
-                Row {
-                    TextButton(
-                        onClick = {
-                            confirmDelete = null
-                            onDeleteCustomPreset(target.id)
-                        },
-                        modifier = Modifier.testTag("confirm_delete_preset_button")
-                    ) { Text("Delete", color = androidx.compose.material3.MaterialTheme.colorScheme.error) }
-                    TextButton(
-                        onClick = {
-                            confirmDelete = null
-                            onOverwriteCustomPreset(target.id, target.name)
-                        },
-                        modifier = Modifier.testTag("overwrite_preset_from_chip_button")
-                    ) { Text("Save") }
+                // one clear list of actions, one per line – nothing can overlap
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // tick = this device always starts with this preset; applies right away
+                    var checked by remember(target.id, deviceDefaultPresetId) { mutableStateOf(isDefault) }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                checked = !checked
+                                onSetDeviceDefault(if (checked) target.id else null)
+                            }
+                            .testTag("device_default_preset_checkbox")
+                    ) {
+                        androidx.compose.material3.Checkbox(
+                            checked = checked,
+                            onCheckedChange = {
+                                checked = it
+                                onSetDeviceDefault(if (it) target.id else null)
+                            }
+                        )
+                        Text("Standard for $deviceLabel")
+                    }
+                    if (!target.isBuiltIn) {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = {
+                                confirmDelete = null
+                                onOverwriteCustomPreset(target.id, target.name)
+                            },
+                            modifier = Modifier.fillMaxWidth().testTag("overwrite_preset_from_chip_button")
+                        ) { Text("Save settings") }
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = {
+                                confirmDelete = null
+                                onDeleteCustomPreset(target.id)
+                            },
+                            modifier = Modifier.fillMaxWidth().testTag("confirm_delete_preset_button")
+                        ) { Text("Delete", color = androidx.compose.material3.MaterialTheme.colorScheme.error) }
+                    }
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = null }) { Text("Cancel") }
+            confirmButton = {
+                TextButton(onClick = { confirmDelete = null }) { Text("Close") }
             }
         )
     }
@@ -1006,8 +1036,8 @@ fun PresetsCard(
                             .combinedClickable(
                                 enabled = masterEnabled,
                                 onClick = { onSelectPreset(preset) },
-                                // own presets: long press deletes (after asking) – no tiny × to hit by mistake
-                                onLongClick = if (preset.isBuiltIn) null else ({ confirmDelete = preset })
+                                // long press: standard for this device; own presets also save / delete
+                                onLongClick = { confirmDelete = preset }
                             )
                             .padding(horizontal = 16.dp, vertical = 9.dp)
                             .testTag("preset_chip_${preset.id}"),
@@ -1024,13 +1054,21 @@ fun PresetsCard(
                     }
                 }
             }
-            if (presets.any { !it.isBuiltIn }) {
+            val defaultName = presets.firstOrNull { it.id == deviceDefaultPresetId }?.name
+            if (defaultName != null) {
                 Text(
-                    text = "Long-press your own preset to save or delete it",
-                    fontSize = 11.sp,
-                    color = palette.onVar
+                    text = "Standard for $deviceLabel: $defaultName",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = palette.primary,
+                    modifier = Modifier.testTag("device_default_preset_label")
                 )
             }
+            Text(
+                text = "Long-press a preset: standard for this device, save or delete",
+                fontSize = 11.sp,
+                color = palette.onVar
+            )
         }
     }
 }

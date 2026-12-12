@@ -647,7 +647,13 @@ Switched-on apps get no effects. Only in Shizuku/Root mode.	Eingeschaltete Apps 
 MEDIA PLAYER DETECTION	MEDIEN-PLAYER-ERKENNUNG
 Not used (Legacy Mode)	Nicht genutzt (Legacy-Modus)
 Delete	Löschen
-Long-press your own preset to save or delete it	Eigenes Preset lange drücken: sichern oder löschen
-Save your current sound into this preset, or delete the preset. Deleting keeps your current sound.	Aktuellen Klang in dieses Preset sichern oder das Preset löschen. Beim Löschen bleibt dein aktueller Klang erhalten.
 ~"{}"	„{1}“
 Save	Sichern
+~Make this preset the standard for {}: it is loaded whenever the device connects.	Dieses Preset zum Standard für {1} machen: Es wird bei jedem Verbinden geladen.
+~Standard: loaded whenever {} connects. Save: put your current sound into this preset. Delete keeps your current sound.	Standard: wird bei jedem Verbinden von {1} geladen. Sichern: deinen aktuellen Klang in dieses Preset übernehmen. Beim Löschen bleibt dein Klang erhalten.
+~Remove standard for {}	Standard für {1} entfernen
+~Standard for {}: {}	Standard für {1}: {2}
+~Standard for {}	Standard für {1}
+phone speaker	Handy-Lautsprecher
+Long-press a preset: standard for this device, save or delete	Preset lange drücken: Standard fürs Gerät, sichern oder löschen
+Save settings	Einstellungen speichern

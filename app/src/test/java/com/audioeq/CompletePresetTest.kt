@@ -135,4 +135,23 @@ class CompletePresetTest {
         assertEquals(List(10) { 2f }, repo.currentRouteProfile.value.bandGainsDb)
         assertEquals("custom", repo.currentRouteProfile.value.presetId)
     }
+
+    @Test
+    fun `each device keeps its own standard preset and deleting the preset clears it`() {
+        val repo = EqRepository(context)
+        val saved = repo.saveNewCustomPreset("c10", List(10) { 1f }, 0f, 0f)
+        repo.switchOutputRoute(com.audioeq.model.OutputRoute.BLUETOOTH, "bt:C10")
+        repo.setDeviceDefaultPreset(saved.id)
+        assertEquals(saved.id, repo.deviceDefaultPresetId.value)
+
+        repo.switchOutputRoute(com.audioeq.model.OutputRoute.SPEAKER, "speaker:builtin")
+        assertEquals("the speaker has no standard", null, repo.deviceDefaultPresetId.value)
+
+        repo.switchOutputRoute(com.audioeq.model.OutputRoute.BLUETOOTH, "bt:C10")
+        assertEquals(saved.id, repo.deviceDefaultPresetId.value)
+
+        repo.deleteCustomPreset(saved.id)
+        assertEquals(null, repo.deviceDefaultPresetId.value)
+        assertEquals(null, repo.deviceDefaultPresetIdFor("bt:C10"))
+    }
 }

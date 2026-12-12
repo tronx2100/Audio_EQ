@@ -147,6 +147,7 @@ fun AudioEqScreen(
                 }
 
                 item {
+                    val deviceDefaultPresetId by viewModel.deviceDefaultPresetId.collectAsState()
                     PresetsCard(
                         masterEnabled = uiState.masterEnabled,
                         presets = uiState.presets,
@@ -154,7 +155,14 @@ fun AudioEqScreen(
                         activePresetName = uiState.activePresetName,
                         onSelectPreset = { preset -> viewModel.selectPreset(preset) },
                         onDeleteCustomPreset = { presetId -> viewModel.deleteCustomPreset(presetId) },
-                        onOverwriteCustomPreset = { id, name -> viewModel.overwriteCustomPreset(id, name) }
+                        onOverwriteCustomPreset = { id, name -> viewModel.overwriteCustomPreset(id, name) },
+                        deviceDefaultPresetId = deviceDefaultPresetId,
+                        deviceLabel = if (uiState.activeRoute == com.audioeq.model.OutputRoute.SPEAKER) {
+                            "phone speaker"
+                        } else {
+                            uiState.connectedProductName?.takeIf { it.isNotBlank() } ?: uiState.activeRoute.label
+                        },
+                        onSetDeviceDefault = viewModel::setDeviceDefaultPreset
                     )
                 }
 
