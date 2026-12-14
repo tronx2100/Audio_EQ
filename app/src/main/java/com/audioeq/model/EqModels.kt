@@ -165,8 +165,11 @@ enum class OutputRoute(
             ) {
                 return USB_DAC
             }
+            // SCO = the same headset in call/voice mode (e.g. a voice assistant is talking):
+            // still that headset, not the phone speaker
             if (types.any {
                     it == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                        it == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
                         it == AudioDeviceInfo.TYPE_BLE_HEADSET ||
                         it == AudioDeviceInfo.TYPE_BLE_SPEAKER ||
                         it == AudioDeviceInfo.TYPE_BLE_BROADCAST

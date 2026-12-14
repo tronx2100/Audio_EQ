@@ -585,4 +585,17 @@ class AudioEqUnitTest {
         val withPreamp = GainPlan.bassHeadroomTrimDb(mild, mild, 3.0)
         assertTrue("positive input gain counts towards the bass level", withPreamp < 0.0)
     }
+
+    @Test
+    fun headsetInCallModeIsStillTheHeadsetNotTheSpeaker() {
+        // a voice assistant on the headset routes media over SCO (type 7) – that's still the headset
+        assertEquals(
+            com.audioeq.model.OutputRoute.BLUETOOTH,
+            com.audioeq.model.OutputRoute.fromDeviceTypes(listOf(android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO))
+        )
+        assertEquals(
+            com.audioeq.model.OutputRoute.SPEAKER,
+            com.audioeq.model.OutputRoute.fromDeviceTypes(listOf(android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER))
+        )
+    }
 }
